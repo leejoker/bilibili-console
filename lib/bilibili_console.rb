@@ -101,7 +101,9 @@ module Bilibili
       return nil if info.nil?
       return info if options[:no_launch]
 
-      Bilibili::LocalPlayer.new(options[:player]).play(info[:url])
+      player_cmd = options[:player].to_s.strip
+      player_cmd = config.options[:player] if player_cmd.empty?
+      Bilibili::LocalPlayer.new(player_cmd, proxy: proxy).play(info[:url], title: info[:title])
       info
     end
 
