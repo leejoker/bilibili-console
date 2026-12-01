@@ -96,7 +96,7 @@ class BiliConsole < Thor
       CHECKINFO
     else
       body = BILI_CONSOLE.manga_checkin
-      if body.code.to_i == 0
+      if body.code.to_i.zero?
         body = BILI_CONSOLE.manga_checkin_info
         puts <<~CHECKINFO
           签到成功!
