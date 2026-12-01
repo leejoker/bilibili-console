@@ -14,7 +14,7 @@ module Bilibili
     module Login
       QRCODE = "#{LOGIN_HOST}/x/passport-login/web/qrcode/generate"
       INFO = "#{LOGIN_HOST}/x/passport-login/web/qrcode/poll"
-      USERINFO = "#{API_HOST}/x/web-interface/nav"
+      NAV = "#{API_HOST}/x/web-interface/nav"
     end
 
     module Fav
@@ -25,6 +25,7 @@ module Bilibili
     module Video
       PAGE_LIST = "#{API_HOST}/x/player/pagelist"
       PLAY_URL = "#{API_HOST}/x/player/playurl"
+      VIDEO_INFO = "#{API_HOST}/x/web-interface/view"
     end
 
     module Manga
@@ -34,6 +35,10 @@ module Bilibili
 
     module Search
       TYPE = "#{API_HOST}/x/web-interface/search/type"
+    end
+
+    module History
+      CURSOR = "#{API_HOST}/x/web-interface/history/cursor"
     end
 
     module Comment

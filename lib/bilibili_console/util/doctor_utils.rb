@@ -64,10 +64,12 @@ module Bilibili
                       "#{dir}#{File::ALT_SEPARATOR}#{filename}.zip") do |path|
           puts 'aria2 downloaded'
           File.open("#{dir}/aria2c.exe", 'wb') do |file|
-            Zip::File.open(path) do |zip_file|
-              entry = zip_file.glob("#{filename}/aria2c.exe").first
-              entry.get_input_stream do |f|
-                file.write(f.read)
+            Zip::InputStream.open(path) do |zip_input|
+              while (entry = zip_input.get_next_entry)
+                next unless entry.name == "#{filename}/aria2c.exe"
+
+                file.write(zip_input.read)
+                break
               end
             end
           end

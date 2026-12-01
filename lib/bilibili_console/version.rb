@@ -6,5 +6,5 @@
 # https://opensource.org/licenses/MIT
 
 module Bilibili
-  VERSION = '0.0.3'
+  VERSION = '0.0.4'
 end
