@@ -38,7 +38,7 @@ Configuration defaults merge with `~/.bc/bilic.conf` (JSON format). Run `bilic c
 | `bilic tree` | 树形列出所有可用子命令 |
 | `bilic doctor` | 检测运行环境与外部工具（aria2c, wget, ffmpeg） |
 | `bilic login` | 终端输出二维码字符并轮询扫码登录，登录成功后持久化 cookie |
-| `bilic user` | 查看当前登录用户的 UID、昵称、等级、硬币及道德值 |
+| `bilic user` | 查看当前登录用户的 UID、昵称、等级、硬币及节操值 |
 | `bilic config [--json]` | 查看当前生效配置（支持 `--json` 输出） |
 | `bilic search KEYWORD` | 搜索视频，可选 `--page`, `--bv`, `--av`, `--pic`, `--sort` |
 | `bilic play BVID` | 启动本地播放器播放指定视频，支持 `-p/--page`, `-q/--qn`, `--player`, `--no-launch` |

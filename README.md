@@ -26,7 +26,7 @@
 
 ## 核心特性
 
-- **账号与鉴权**：终端二维码扫码登录，自动持久化 Cookie，支持查看用户信息（UID、昵称、等级、硬币、道德值）。
+- **账号与鉴权**：终端二维码扫码登录，自动持久化 Cookie，支持查看用户信息（UID、昵称、等级、硬币、节操值）。
 - **视频搜索与播放**：支持关键词/BV/AV 搜索、排序、封面保存；支持自动解析播放流并调用本地播放器（`mpv` / `vlc` / `xdg-open`），自动注入防盗链 `Referer`。
 - **任务化断点续传下载**：基于 `~/.bc/tasks.json` 管理下载任务，支持指定分 P 或分 P 范围、清晰度选择（最高支持 4K / HDR）、多并发 `workers`、失败重试、任务取消与 `ffmpeg` 自动合并。
 - **社区与个人数据**：查看与检索个人收藏夹、浏览观看历史、获取视频评论区及评论配图。
@@ -108,7 +108,7 @@ pip install -e agent-harness
 | `bilic doctor` | 检测运行环境与外部依赖（`aria2c`、`wget`、`ffmpeg`） |
 | `bilic config [--json]` | 查看当前生效配置（支持 `--json` 输出） |
 | `bilic login` | 终端打印二维码并轮询扫码登录，成功后持久化 Cookie |
-| `bilic user` | 查看当前登录用户的 UID、昵称、等级、硬币与道德值 |
+| `bilic user` | 查看当前登录用户的 UID、昵称、等级、硬币与节操值 |
 | `bilic search KEYWORD` | 搜索视频（`--page`, `--bv`, `--av`, `--pic`, `--sort`） |
 | `bilic play BVID` | 启动本地播放器播放视频（`-p/--page`, `-q/--qn`, `--player`, `--no_launch`） |
 | `bilic down BVID` | 任务化断点续传下载（`-s`, `-e`, `-p`, `-q`, `-r/--rename`, `-w/--workers`, `-l/--list`, `-R/--remove`） |

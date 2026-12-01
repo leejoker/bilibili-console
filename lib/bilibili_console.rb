@@ -86,10 +86,14 @@ module Bilibili
       comment.comment_list(options)
     end
 
-    def doctor
+    def doctor(options = {})
       base = BilibiliBase.new
-      Bilibili::Doctor.check_wget unless base.opt[:enable_aria2]
-      Bilibili::Doctor.check_aria2 if base.opt[:enable_aria2]
+      if options[:install]
+        Bilibili::Doctor.check_wget unless base.opt[:enable_aria2]
+        Bilibili::Doctor.check_aria2 if base.opt[:enable_aria2]
+      else
+        Bilibili::Doctor.diagnose(base.opt)
+      end
     end
 
     def history(options)

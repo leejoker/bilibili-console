@@ -59,10 +59,11 @@ class BiliConsole < Thor
     end
   end
 
-  desc 'doctor', '检查环境与第三方依赖（aria2c / wget）'
+  desc 'doctor', '检查运行环境、配置与外部依赖（wget / aria2c / ffmpeg / 播放器）'
+  option :install, desc: '尝试自动安装缺失的下载工具（wget / aria2c）', type: :boolean
 
   def doctor
-    BILI_CONSOLE.doctor
+    BILI_CONSOLE.doctor(options)
   end
 
   desc 'login', '扫码登录并保存 cookie'
