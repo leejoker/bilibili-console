@@ -65,7 +65,7 @@ module BiliHttp
         url:      #{path}
         headers:  #{headers.to_json}
       GET
-      )
+                )
       do_request(uri.host, @port, ssl, req)
     end
 
@@ -77,7 +77,7 @@ module BiliHttp
       @http.start(uri.host, @port, use_ssl: ssl, verify_mode: OpenSSL::SSL::VERIFY_NONE) do |http|
         response = http.request(req)
         code = response.code.to_i
-        if code == 301 || code == 302
+        if [301, 302].include?(code)
           request[:path] = URI(response['location'])
           get_stream(request)
         else
@@ -123,9 +123,7 @@ module BiliHttp
         return body unless blocked
 
         blocked_attempt += 1
-        if blocked_attempt > BiliHttp::BLOCK_RETRY_LIMIT
-          raise BiliHttp::RequestBlockedError, blocked_message(blocked_attempt, blocked)
-        end
+        raise BiliHttp::RequestBlockedError, blocked_message(blocked_attempt, blocked) if blocked_attempt > BiliHttp::BLOCK_RETRY_LIMIT
 
         $log&.warn("bilibili 风控拦截（#{blocked}），第 #{blocked_attempt} 次重试：#{request.path}")
         sleep BiliHttp::BLOCK_RETRY_INTERVAL
@@ -179,9 +177,9 @@ module BiliHttp
         cookie:     #{request['Cookie']}
         path:       #{request.path}
       REQUEST
-      )
+                )
       response_headers(response)
-      $log.debug("response body: #{response.body.to_s}")
+      $log.debug("response body: #{response.body}")
       response.body.to_s
     end
 
@@ -213,9 +211,8 @@ module BiliHttp
     def makeup_cookie(cookies)
       return if cookies.empty?
 
-      array = []
-      cookies.each do |k, v|
-        array.push("#{k}=#{v}")
+      array = cookies.map do |k, v|
+        "#{k}=#{v}"
       end
       array.join(';')
     end
@@ -246,9 +243,9 @@ module BiliHttp
     def initialize
       BiliHttp.headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        'Referer': 'https://www.bilibili.com/',
-        'Origin': 'https://www.bilibili.com',
-        'Accept': 'application/json, text/plain, */*',
+        Referer: 'https://www.bilibili.com/',
+        Origin: 'https://www.bilibili.com',
+        Accept: 'application/json, text/plain, */*',
         'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
         'sec-ch-ua': '"Chromium";v="131", "Google Chrome";v="131", "Not_A Brand";v="24"',
         'sec-ch-ua-mobile': '?0',
