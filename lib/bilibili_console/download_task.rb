@@ -67,7 +67,7 @@ module Bilibili
     end
 
     def pending_segments
-      @segments.select { |segment| segment[:status] != 'done' }
+      @segments.reject { |segment| segment[:status] == 'done' }
     end
 
     def touch
@@ -329,7 +329,7 @@ module Bilibili
     end
 
     def user_agent
-      BiliHttp.headers ? BiliHttp.headers[:"User-Agent"].to_s : 'Mozilla/5.0'
+      BiliHttp.headers ? BiliHttp.headers[:'User-Agent'].to_s : 'Mozilla/5.0'
     end
 
     def referer

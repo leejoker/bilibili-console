@@ -15,6 +15,7 @@ require 'open3'
 # video module
 module Bilibili
   include BiliHttp
+
   # video page list
   class PageInfo < BiliBliliRecordBase
     attr_accessor :cid, :page, :from, :part, :duration, :vid, :weblink
@@ -230,13 +231,15 @@ module Bilibili
     end
 
     def wget_download(url, user_agent, referer, dest)
-      command = "wget \"#{url}\" #{wget_proxy} --referer \"#{referer}\" --user-agent \"#{user_agent}\" --load-cookie=\"#{@opt[:cookie]}\" --no-check-certificate "
+      command = "wget \"#{url}\" #{wget_proxy} --referer \"#{referer}\" " \
+                "--user-agent \"#{user_agent}\" --load-cookie=\"#{@opt[:cookie]}\" --no-check-certificate "
       $log.debug("#{command} -c -O \"#{dest}\" -t 3")
       `#{command} -c -O "#{dest}" -t 3`
     end
 
     def aria2_download(url, user_agent, referer, dir, filename)
-      command = "aria2c #{aria2_proxy} --referer=\"#{referer}\" --user-agent \"#{user_agent}\" --load-cookies=\"#{@opt[:cookie]}\" -s #{@opt[:aria_thread_num]} --check-certificate=false \"#{url}\""
+      command = "aria2c #{aria2_proxy} --referer=\"#{referer}\" --user-agent \"#{user_agent}\" " \
+                "--load-cookies=\"#{@opt[:cookie]}\" -s #{@opt[:aria_thread_num]} --check-certificate=false \"#{url}\""
       $log.debug("#{command} -c -d \"#{dir}\" -o \"#{filename}\" --max-tries=3")
       command = "#{command} -c -d \"#{dir}\" -o \"#{filename}\" --max-tries=3 --file-allocation=none"
 

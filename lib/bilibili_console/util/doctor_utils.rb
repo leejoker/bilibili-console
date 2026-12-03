@@ -90,7 +90,8 @@ module Bilibili
         return unless windows_command_check('wget')
 
         puts 'Starting download wget.exe'
-        download_file('https://eternallybored.org/misc/wget/1.21.3/64/wget.exe', "#{bilic_dir}#{File::ALT_SEPARATOR}wget.exe") do |path|
+        download_file('https://eternallybored.org/misc/wget/1.21.3/64/wget.exe',
+                      "#{bilic_dir}#{File::ALT_SEPARATOR}wget.exe") do |_path|
           puts 'wget.exe installed'
         end
       end
@@ -98,9 +99,11 @@ module Bilibili
       def check_aria2
         if Bilibili.os == :windows
           return unless windows_command_check('aria2c')
+
           download_aria2_windows
         elsif Bilibili.os == :linux
           return unless linux_command_check('aria2c')
+
           install_aria2_linux
         else
           puts '暂不支持windows及linux意外的发行版'
@@ -114,7 +117,7 @@ module Bilibili
         return if node_set.nil?
 
         href = node_set[0]&.attr('href')
-        version = href[href.index('-') + 1..]
+        version = href[(href.index('-') + 1)..]
         os_bit = Bilibili.os_bit
         dir = bilic_dir
         filename = "aria2-#{version}-win-#{os_bit}bit-build1"
@@ -151,21 +154,16 @@ module Bilibili
           report_tool('wget', wget_path, required: false, issues: issues, warnings: warnings)
         else
           report_tool('wget', wget_path, required: true, issues: issues, warnings: warnings,
-                                        hint: '缺少 wget 将无法使用默认下载器')
+                                         hint: '缺少 wget 将无法使用默认下载器')
           report_tool('aria2c', aria2_path, required: false, issues: issues, warnings: warnings)
         end
 
         report_tool('ffmpeg', ffmpeg_path, required: false, issues: issues, warnings: warnings,
-                                          warn_on_missing: true,
-                                          hint: '缺少 ffmpeg 将无法合并多分片视频')
+                                           warn_on_missing: true,
+                                           hint: '缺少 ffmpeg 将无法合并多分片视频')
 
         player_cmd = opt[:player].to_s.strip
-        if !player_cmd.empty?
-          player_path = find_executable(player_cmd)
-          report_tool("player (#{player_cmd})", player_path, required: false, issues: issues, warnings: warnings,
-                                                             warn_on_missing: true,
-                                                             hint: "配置的播放器 #{player_cmd} 未找到")
-        else
+        if player_cmd.empty?
           detected = %w[mpv vlc xdg-open open].find { |cmd| find_executable(cmd) }
           if detected
             puts "[OK]   本地播放器: #{detected} (#{find_executable(detected)})"
@@ -173,6 +171,11 @@ module Bilibili
             warnings << '未检测到 mpv / vlc / xdg-open，bilic play 仅能输出播放地址'
             puts '[WARN] 本地播放器: 未检测到 mpv / vlc / xdg-open'
           end
+        else
+          player_path = find_executable(player_cmd)
+          report_tool("player (#{player_cmd})", player_path, required: false, issues: issues, warnings: warnings,
+                                                             warn_on_missing: true,
+                                                             hint: "配置的播放器 #{player_cmd} 未找到")
         end
       end
 
@@ -181,10 +184,10 @@ module Bilibili
           puts "[OK]   #{name}: #{path}"
         elsif required
           issues << (hint || "缺少必需工具 #{name}")
-          puts "[MISS] #{name}: 未安装#{hint ? "（#{hint}）" : ''}"
+          puts "[MISS] #{name}: 未安装#{"（#{hint}）" if hint}"
         elsif warn_on_missing
           warnings << (hint || "未安装 #{name}")
-          puts "[WARN] #{name}: 未安装#{hint ? "（#{hint}）" : ''}"
+          puts "[WARN] #{name}: 未安装#{"（#{hint}）" if hint}"
         else
           puts "[INFO] #{name}: 未安装（可选）"
         end
@@ -204,7 +207,12 @@ module Bilibili
         return nil if cmd.nil? || cmd.empty?
         return cmd if cmd.include?(File::SEPARATOR) && File.executable?(cmd) && !File.directory?(cmd)
 
-        exts = RbConfig::CONFIG['host_os'] =~ /mswin|mingw|cygwin/i ? ENV.fetch('PATHEXT', '.EXE;.BAT;.CMD').split(';') : ['']
+        exts = if RbConfig::CONFIG['host_os'] =~ /mswin|mingw|cygwin/i
+                 ENV.fetch('PATHEXT',
+                           '.EXE;.BAT;.CMD').split(';')
+               else
+                 ['']
+               end
         ENV.fetch('PATH', '').split(File::PATH_SEPARATOR).each do |dir|
           exts.each do |ext|
             candidate = File.join(dir, "#{cmd}#{ext}")

@@ -50,7 +50,10 @@ module Bilibili
       @options = Config::DEFAULT_OPTIONS.dup
       conf = config_file.empty? ? @options[:config_file] : config_file[0]
       config_info = File.read(conf) if File.exist?(conf)
-      @options.merge!(JSON.parse(config_info, symbolize_names: true)) unless config_info.nil? || config_info.length.zero?
+      unless config_info.nil? || config_info.empty?
+        @options.merge!(JSON.parse(config_info,
+                                   symbolize_names: true))
+      end
       check_paths
 
       $log = Logger.new(File.new(@options[:log_file], 'a+'))

@@ -15,6 +15,7 @@ require 'tmpdir'
 # login module
 module Bilibili
   include BiliHttp
+
   # bilibili user info
   class UserInfo < BiliBliliRecordBase
     attr_accessor :face, :level_info, :mid, :money, :moral, :uname
@@ -55,7 +56,7 @@ module Bilibili
         size: 240
       )
       qr_path = qrcode_path
-      IO.binwrite(qr_path, png.to_s)
+      File.binwrite(qr_path, png.to_s)
       puts "二维码已保存到 #{qr_path}，请使用哔哩哔哩 App 扫描"
       open_qrcode(qr_path)
     end
@@ -112,9 +113,9 @@ module Bilibili
     end
 
     QR_STATUS = {
-      86101 => :waiting,
-      86090 => :scanned,
-      86038 => :expired
+      86_101 => :waiting,
+      86_090 => :scanned,
+      86_038 => :expired
     }.freeze
 
     def login_check

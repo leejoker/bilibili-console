@@ -13,9 +13,11 @@ require 'cgi'
 # video module
 module Bilibili
   include BiliHttp
+
   # fav list
   class FavList < BiliBliliRecordBase
-    attr_accessor :count, :list, :season
+    attr_accessor :count, :season
+    attr_reader :list
 
     def list=(data_list)
       data = []
@@ -35,7 +37,7 @@ module Bilibili
 
   # fav media list
   class FavResourceList < BiliBliliRecordBase
-    attr_accessor :info, :medias
+    attr_reader :info, :medias
 
     def info=(json)
       @info = Bilibili::FavInfo.new(json[:info])
@@ -71,9 +73,7 @@ module Bilibili
       options[:page_num] = 1 if options[:page_num].nil?
       options[:page_size] = 10 if options[:page_size].nil?
       type = options[:all] ? 1 : 0
-      unless options[:search].nil?
-        options[:search] = "&keyword=#{CGI.escape(options[:search])}&order=mtime&type=#{type}&tid=0&jsonp=jsonp"
-      end
+      options[:search] = "&keyword=#{CGI.escape(options[:search])}&order=mtime&type=#{type}&tid=0&jsonp=jsonp" unless options[:search].nil?
       url = "#{Api::Fav::FAV_VIDEO_LIST}?media_id=#{options[:fav]}&pn=#{options[:page_num]}&ps=#{options[:page_size]}#{options[:search]}&platform=web"
       data = get_jsona(url)
       Bilibili::FavResourceList.new(data)

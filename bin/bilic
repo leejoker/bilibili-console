@@ -1,4 +1,5 @@
 #!/usr/bin/env ruby
+# frozen_string_literal: true
 
 require 'thor'
 require 'json'
@@ -50,7 +51,7 @@ class BiliConsole < Thor
     puts 'bili_console'
     # Thor 的 commands 以方法名为键，这里统一取 usage 里的命令名（down/play/tasks…）
     entries = self.class.commands.values.reject(&:hidden?).filter_map do |cmd|
-      name = cmd.usage.to_s.split(' ').first
+      name = cmd.usage.to_s.split.first
       { name: name, desc: cmd.description.to_s.split("\n").first } unless %w[help tree].include?(name)
     end
     entries.sort_by { |entry| entry[:name] }.each_with_index do |entry, index|
@@ -384,10 +385,14 @@ class BiliConsole < Thor
 
     def segment_bytes(task, segment)
       path = File.join(task.dir, segment[:name])
-      current = segment[:status] == 'done' ? segment[:size].to_i : (File.file?(path) ? File.size(path) : 0)
+      current = if segment[:status] == 'done'
+                  segment[:size].to_i
+                else
+                  (File.file?(path) ? File.size(path) : 0)
+                end
       total = segment[:total_size].to_i
       percent = total.positive? ? ((current.to_f / total) * 100).round(1) : nil
-      return "#{human_size(current)}" if total.zero?
+      return human_size(current).to_s if total.zero?
 
       "#{human_size(current)} / #{human_size(total)} (#{percent}%)"
     end
@@ -397,7 +402,11 @@ class BiliConsole < Thor
 
       current = task.segments.sum do |segment|
         path = File.join(task.dir, segment[:name])
-        segment[:status] == 'done' ? segment[:size].to_i : (File.file?(path) ? File.size(path) : 0)
+        if segment[:status] == 'done'
+          segment[:size].to_i
+        else
+          (File.file?(path) ? File.size(path) : 0)
+        end
       end
       total = task.segments.sum { |segment| segment[:total_size].to_i }
       return "(#{human_size(current)})" if total.zero?

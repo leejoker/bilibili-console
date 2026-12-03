@@ -22,7 +22,7 @@ module Bilibili
     Result = Struct.new(:similarity, :index_name, :title, :urls, keyword_init: true)
 
     def initialize(api_key = nil, proxy = nil)
-      @api_key = (api_key || ENV[API_KEY_ENV]).to_s.strip
+      @api_key = (api_key || ENV.fetch(API_KEY_ENV, nil)).to_s.strip
       @proxy = proxy || {}
     end
 
@@ -69,7 +69,7 @@ module Bilibili
     end
 
     def perform(req)
-      req['User-Agent'] = BiliHttp.headers ? BiliHttp.headers[:"User-Agent"].to_s : 'Mozilla/5.0'
+      req['User-Agent'] = BiliHttp.headers ? BiliHttp.headers[:'User-Agent'].to_s : 'Mozilla/5.0'
       res = http_class.start(ENDPOINT.host, ENDPOINT.port, use_ssl: true) { |http| http.request(req) }
       body = res.body.to_s
       payload = begin

@@ -16,7 +16,8 @@ module Bilibili
 
   # search result data
   class SearchData < BiliBliliRecordBase
-    attr_accessor :seid, :page, :pageSize, :numResults, :numPages, :suggest_keyword, :result
+    attr_accessor :seid, :page, :pageSize, :numResults, :numPages, :suggest_keyword
+    attr_reader :result
 
     def result=(videos)
       data = []

@@ -67,17 +67,13 @@ module Bilibili
     end
 
     def clean_cookie
-      File.open(@opt[:cookie_json], 'w') do |file|
-        file.write('{}')
-      end
+      File.write(@opt[:cookie_json], '{}')
     end
 
     private
 
     def write_cookie(cookie)
-      File.open(@opt[:cookie_json], 'w') do |file|
-        file.write(cookie)
-      end
+      File.write(@opt[:cookie_json], cookie)
     end
 
     def create_request_methods
@@ -139,7 +135,7 @@ module Bilibili
     end
 
     def linux_distribution
-      file = File.expand_path('/etc/os-release', __FILE__)
+      file = File.expand_path('/etc/os-release', __dir__)
       os_release = File.readlines(file, chomp: true)
       id_like = "#{os_release[2].downcase} #{os_release[3].downcase}"
       if id_like.include? 'debian'

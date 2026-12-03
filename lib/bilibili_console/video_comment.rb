@@ -19,7 +19,8 @@ module Bilibili
 
   # comment reply
   class CommentReply < BiliBliliRecordBase
-    attr_accessor :rpid, :oid, :type, :mid, :root, :ctime, :member, :content
+    attr_accessor :rpid, :oid, :type, :mid, :root, :ctime
+    attr_reader :member, :content
 
     def member=(json)
       return if json.nil?
@@ -44,7 +45,8 @@ module Bilibili
 
   # comment response data
   class CommentPage < BiliBliliRecordBase
-    attr_accessor :cursor, :hots, :notice, :replies, :top, :top_replies, :lottery_card, :folder, :upper, :show_bvid
+    attr_accessor :cursor, :notice, :top, :top_replies, :lottery_card, :folder, :upper, :show_bvid
+    attr_reader :hots, :replies
 
     def hots=(json)
       data = []
@@ -71,7 +73,6 @@ module Bilibili
 
   # comment class
   class Comment < BilibiliBase
-
     # get comment list
     def comment_list(options)
       nil if options.nil?
@@ -91,12 +92,13 @@ module Bilibili
 
       if options[:pic]
         comment_data = []
-        comment_data = comment_data + comment_page.hots unless comment_page.hots.nil? || comment_page.hots.empty?
-        comment_data = comment_data + comment_page.replies unless comment_page.replies.nil? || comment_page.replies.empty?
+        comment_data += comment_page.hots unless comment_page.hots.nil? || comment_page.hots.empty?
+        comment_data += comment_page.replies unless comment_page.replies.nil? || comment_page.replies.empty?
 
         unless comment_data.empty?
           comment_data.each do |c|
             next if c.content[:pictures].nil?
+
             c.content[:pictures].each do |pic|
               url = pic[:img_src]
               $log.debug("oid: #{oid}, url: #{url}")
@@ -123,7 +125,7 @@ module Bilibili
     def comment_pic_save(bv, url)
       return if bv.nil? || url.nil?
 
-      array = url.split("/")
+      array = url.split('/')
       uri = URI(url)
       dir = "#{@opt[:video_pic_dir]}/comment_picture/#{bv}"
       FileUtils.mkdir_p(dir) unless Dir.exist?(dir)

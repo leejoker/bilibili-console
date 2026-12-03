@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 # Copyright (c) 2021 leejoker
 #
 # This software is released under the MIT License.
@@ -12,7 +14,7 @@ module Bilibili
       public_methods(false).filter { |m| m.to_s.index('=').nil? }.each do |method|
         next if json.nil? || json[method.to_s.to_sym].nil?
 
-        value = method("#{method.to_s}=".to_sym).call(json[method.to_s.to_sym])
+        value = method(:"#{method}=").call(json[method.to_s.to_sym])
         hash.merge!({ method.to_s => value })
       end
 

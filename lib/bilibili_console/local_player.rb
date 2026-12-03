@@ -131,7 +131,7 @@ module Bilibili
       uri = URI.parse(url)
       http_klass = build_http_class
       http_klass.start(uri.host, uri.port, use_ssl: uri.scheme == 'https',
-                       open_timeout: 15, read_timeout: 60) do |http|
+                                           open_timeout: 15, read_timeout: 60) do |http|
         req_class = method == 'HEAD' ? Net::HTTP::Head : Net::HTTP::Get
         req = req_class.new(uri.request_uri, headers)
         http.request(req) do |res|
