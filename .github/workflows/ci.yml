@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main, dev]
+  pull_request:
+    branches: [master, main, dev]
+
+jobs:
+  ruby:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-version: ['3.2', '3.4']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby-version }}
+          bundler-cache: true
+
+      - name: Syntax check
+        run: |
+          ruby -c bin/bilic
+          find lib -name '*.rb' -print0 | xargs -0 -n1 ruby -c
+
+      - name: Run RuboCop
+        run: bundle exec rubocop --format simple
+
+      - name: Run RSpec
+        run: bundle exec rake spec
+
+      - name: CLI smoke test
+        run: bundle exec ruby bin/bilic tree
+
+  harness:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install agent-harness and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ./agent-harness pytest
+
+      - name: Run offline agent-harness unit tests
+        working-directory: agent-harness
+        run: python -m pytest cli_anything/bilic/tests/test_core.py -v --tb=short
