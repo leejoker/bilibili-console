@@ -8,6 +8,7 @@
 require_relative 'api'
 require_relative 'config'
 require_relative 'http/http'
+require_relative 'stream_selector'
 require_relative 'util/bilibili_utils'
 require 'fileutils'
 require 'open3'
@@ -27,6 +28,9 @@ module Bilibili
 
   # bilibili video interfaces
   class Video < BilibiliBase
+    # dash + hdr + 4k + dolby audio + dolby vision + 8k + av1
+    DASH_FNVAL = 16 | 64 | 128 | 256 | 512 | 1024 | 2048
+
     def video_page_list(id)
       return nil if id.nil?
 
@@ -46,6 +50,21 @@ module Bilibili
       data[:durl]
     end
 
+    # resolve concrete streams for one page. format 'dash' (default) asks for
+    # separate audio/video tracks via the WBI playurl; 'flv' keeps the legacy
+    # single-file durl. DASH falls back to durl when bilibili offers no dash.
+    def get_play_streams(id, cid, video_qn, format: nil)
+      format = stream_format(format)
+      qn_id = Config::VIDEO_QN.fetch(video_qn.to_s, Config::VIDEO_QN['720'])
+      if format == 'flv'
+        durl = get_video_url(id, cid, video_qn.to_s)
+        return StreamSelector.resolve({ durl: durl, quality: qn_id }, qn_id)
+      end
+
+      params = BilibiliUtils.id_params(id).merge(cid: cid, qn: qn_id, fnval: DASH_FNVAL, fnver: 0, fourk: 1)
+      StreamSelector.resolve(get_jsona_wbi(Api::Video::WBI_PLAY_URL, params), qn_id, codec: @opt[:video_codec])
+    end
+
     def get_video_info(id)
       url = "#{Api::Video::VIDEO_INFO}?bvid=#{id}"
       data = get_jsona(url)
@@ -56,10 +75,17 @@ module Bilibili
 
     # download (or resume) the video as a persisted task
     def download_video_by_id(id, options = {})
-      task = store.find_open_by_bvid(id) || build_task(id, options)
+      task = store.find_open_by_bvid(id)
+      if task
+        refresh_urls(task)
+      else
+        task = build_task(id, options)
+      end
       return nil if task.nil?
 
       DownloadTaskRunner.new(task, store, self, workers: options[:workers]).run
+      save_extras(task, options) if task.done?
+      task
     end
 
     def tasks
@@ -77,8 +103,11 @@ module Bilibili
       task.segments.each { |segment| segment[:status] = 'pending' if segment[:status] == 'failed' }
       task.status = 'pending'
       task.error = ''
+      refresh_urls(task)
       store.save(task)
       DownloadTaskRunner.new(task, store, self, workers: options[:workers]).run
+      save_extras(task, options) if task.done?
+      task
     end
 
     def cancel_task(id)
@@ -95,7 +124,8 @@ module Bilibili
       store.delete(id)
     end
 
-    # resolve a playable url for one page of the video
+    # resolve playable url(s) for one page of the video; DASH yields a
+    # separate audio_url that the player has to load alongside the video
     def play_url(id, options = {})
       page_list = video_page_list(id)
       return nil if page_list.nil? || page_list.empty?
@@ -105,10 +135,18 @@ module Bilibili
       return nil if info.nil?
 
       qn = options[:qn] || @opt[:video_qn].to_s
-      urls = get_video_url(id, info.cid, qn)
-      return nil if urls.nil? || urls.empty?
+      streams = get_play_streams(id, info.cid, qn, format: options[:format])
+      base = { title: get_video_info(id)&.title.to_s, part: info.part.to_s, cid: info.cid, format: streams[:format],
+               quality: streams[:quality], quality_label: StreamSelector.quality_label(streams[:quality]) }
+      if streams[:format] == 'dash'
+        base.merge(url: streams[:video][:url].to_s, audio_url: streams[:audio]&.dig(:url),
+                   codec: StreamSelector.codec_name(streams[:video][:codecid]),
+                   width: streams[:video][:width], height: streams[:video][:height])
+      else
+        return nil if streams[:segments].empty?
 
-      { url: urls.first[:url].to_s, title: get_video_info(id)&.title.to_s, part: info.part.to_s, cid: info.cid }
+        base.merge(url: streams[:segments].first[:url].to_s, audio_url: nil)
+      end
     end
 
     # directories under download_dir, biggest first
@@ -174,20 +212,97 @@ module Bilibili
 
       pages = page_slice(page_list, options[:start], options[:end], options[:page])
       qn = options[:qn] || @opt[:video_qn].to_s
+      format = stream_format(options[:format])
       dir = "#{File.expand_path(@opt[:download_dir].to_s, __dir__)}/#{id}-#{safe_name(info.title)}/"
+      resolved_format = nil
       segments = pages.flat_map do |page|
-        get_video_url(id, page.cid, qn).to_a.map do |down_url|
-          order = down_url[:order] < 10 ? "0#{down_url[:order]}" : down_url[:order]
-          name = options[:rename].nil? ? "#{page.part}_#{order}.flv" : "#{options[:rename]}_#{order}.flv"
-          { name: name, url: down_url[:url].to_s, prefix: page.part.to_s,
-            order: "#{page.page}#{order}", status: 'pending', attempts: 0,
-            total_size: down_url[:size].to_i }
-        end
+        streams = get_play_streams(id, page.cid, qn, format: format)
+        resolved_format ||= streams[:format]
+        base = output_base(page, options[:rename], pages.size)
+        streams[:format] == 'dash' ? dash_segments(page, base, streams) : flv_segments(page, base, streams)
       end
-      task = DownloadTask.new(id: "#{id}-#{Time.now.strftime('%Y%m%d%H%M%S')}", bvid: id,
+      task = DownloadTask.new(id: "#{id}-#{Time.now.strftime('%Y%m%d%H%M%S')}", bvid: id, format: resolved_format,
                               title: info.title.to_s, qn: qn, dir: dir, segments: segments)
       store.save(task)
       task
+    end
+
+    def output_base(page, rename, page_count)
+      return safe_name(page.part) if rename.nil? || rename.to_s.empty?
+
+      page_count > 1 ? "#{safe_name(rename)}_P#{page.page}" : safe_name(rename)
+    end
+
+    def dash_segments(page, base, streams)
+      tracks = [['video', streams[:video]], ['audio', streams[:audio]]].select { |_, stream| stream }
+      tracks.map do |kind, stream|
+        { name: "#{base}.#{kind}.m4s", url: stream[:url].to_s, prefix: base, kind: kind, cid: page.cid,
+          page: page.page, order: "#{page.page}#{kind == 'video' ? '01' : '02'}", status: 'pending', attempts: 0 }
+      end
+    end
+
+    def flv_segments(page, base, streams)
+      streams[:segments].map do |seg|
+        order = seg[:order] < 10 ? "0#{seg[:order]}" : seg[:order].to_s
+        { name: "#{base}_#{order}.flv", url: seg[:url].to_s, prefix: base, kind: 'flv', cid: page.cid,
+          page: page.page, index: seg[:order], order: "#{page.page}#{order}", status: 'pending', attempts: 0,
+          total_size: seg[:size].to_i }
+      end
+    end
+
+    # CDN urls carry a deadline (~2h); re-resolve them before resuming a task.
+    # Legacy tasks without cid/kind keep their stored urls.
+    def refresh_urls(task)
+      pending = task.pending_segments.select { |segment| segment[:cid].to_i.positive? && !segment[:kind].empty? }
+      pending.group_by { |segment| segment[:cid] }.each do |cid, segments|
+        streams = get_play_streams(task.bvid, cid, task.qn, format: task.format.empty? ? nil : task.format)
+        segments.each { |segment| segment[:url] = refreshed_url(segment, streams) || segment[:url] }
+      end
+      store.save(task)
+      task
+    rescue StandardError => e
+      $log&.warn("refresh urls for #{task.id} failed, keeping stored urls: #{e.message}")
+      task
+    end
+
+    def refreshed_url(segment, streams)
+      case segment[:kind]
+      when 'video' then streams[:format] == 'dash' ? streams.dig(:video, :url) : nil
+      when 'audio' then streams[:format] == 'dash' ? streams.dig(:audio, :url) : nil
+      when 'flv'
+        return nil unless streams[:format] == 'flv'
+
+        streams[:segments].find { |seg| seg[:order] == segment[:index].to_i }&.dig(:url)
+      end
+    end
+
+    def stream_format(requested)
+      format = (requested || @opt[:stream_format]).to_s.downcase
+      StreamSelector::FORMATS.include?(format) ? format : 'dash'
+    end
+
+    def save_extras(task, options)
+      return unless options[:danmaku] || options[:subtitle]
+
+      danmaku_client = options[:danmaku] ? Bilibili::Danmaku.new : nil
+      subtitle_client = options[:subtitle] ? Bilibili::Subtitle.new : nil
+      task.segments.group_by { |seg| seg[:prefix] }.each do |prefix, segs|
+        cid = segs.first[:cid]
+        next if cid.to_i <= 0
+
+        if danmaku_client
+          dest = File.join(task.dir, "#{prefix}.ass")
+          danmaku_client.save(cid, dest, title: prefix)
+          puts "已保存弹幕: #{dest}"
+        end
+        next unless subtitle_client
+
+        dest = File.join(task.dir, "#{prefix}.srt")
+        saved = subtitle_client.save_first(task.bvid, cid, dest)
+        puts "已保存字幕: #{saved}" if saved
+      end
+    rescue StandardError => e
+      $log&.warn("保存弹幕/字幕失败: #{e.message}")
     end
 
     def safe_name(name)

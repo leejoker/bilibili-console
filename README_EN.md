@@ -27,10 +27,10 @@ The repository also includes a Python/Click agent harness under `agent-harness/`
 ## Features
 
 - **Authentication & Account**: Terminal QR code login with automatic cookie persistence, plus user profile inspection (UID, username, level, coins, moral score).
-- **Search & Local Playback**: Search videos by keyword, BV, or AV ID with sorting and cover extraction; resolve stream URLs and launch local players (`mpv`, `vlc`, or `xdg-open`) with the required anti-hotlink `Referer` header.
-- **Task-Based Resumable Downloads**: Persistent task tracking in `~/.bc/tasks.json` with part selection, quality options (up to 4K / HDR), concurrent `workers`, retry/cancel controls, and automatic `ffmpeg` segment merging.
-- **Favorites, History & Comments**: List and search personal favorite folders, inspect watch history, and fetch video comments or download comment images.
-- **Utilities**: Daily Bilibili Manga check-in, SauceNAO reverse image search, environment diagnostics (`doctor`), and unified configuration (`config`).
+- **Search & Local Playback**: WBI-signed video search (`BV`/`av`, sorting, cover extraction); **DASH separated video/audio** and legacy FLV streams; local playback (`mpv`, `vlc`, or `xdg-open`) with `Referer` injection, **live danmaku (`.ass`) and CC subtitle (`.srt`) mounting**, plus `ep`/`ss` Bangumi playback.
+- **Task-Based Resumable Downloads**: Persistent task tracking in `~/.bc/tasks.json` supporting DASH muxing via `ffmpeg`, part selection, quality up to 4K / HDR, concurrent `workers`, automatic CDN URL refresh, retry/cancel controls, and optional `.ass`/`.srt` export.
+- **Feed, Watch-Later & Personal Data**: Dynamic feed of followed uploaders (`feed`), watch-later management (`toview`), favorite folder listing/search, watch history, and video comments with image downloading.
+- **Interactions & Utilities**: Video `like`, `coin`, `triple`, daily main-site experience tasks (`checkin`), Bilibili Manga daily check-in, SauceNAO reverse image search, environment diagnostics (`doctor`), and `config set/unset/init`.
 
 ---
 
@@ -88,15 +88,17 @@ Configuration is stored in `~/.bc/bilic.conf` (JSON) and merged with built-in de
 
 | Key | Default | Description |
 |---|---|---|
-| `proxy` | `null` | HTTP / SOCKS proxy address (e.g. `"127.0.0.1:7890"`) when direct access is restricted |
-| `proxy_type` | `"http"` | Proxy protocol (`"http"` or `"socks"`) |
+| `proxy` | `null` | HTTP / SOCKS proxy address (e.g. `"127.0.0.1:7890"`); falls back to `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` when unset |
+| `proxy_type` | `"http"` | Proxy protocol (`"http"`, `"socks"`, or `"socks5"`) |
 | `player` | `null` | Custom media player executable; auto-probes `mpv` -> `vlc` -> `xdg-open` when unset |
 | `download_dir` | `~/.bc/downloads` | Target directory for downloaded videos |
 | `video_qn` | `"720"` | Default quality (`240`, `360`, `480`, `720`, `720P60`, `1080`, `1080+`, `1080P60`, `4K`, `HDR`) |
+| `video_codec` | `"avc"` | Preferred DASH video codec (`avc`, `hevc`, `av1`) |
+| `stream_format` | `"dash"` | Default stream format (`dash` or `flv`) |
 | `enable_aria2` | `false` | Use `aria2c` for downloading |
 | `aria_thread_num` | `3` | Number of concurrent `aria2c` download threads |
 | `saucenao_api_key` | `null` | SauceNAO API key (can also be supplied via `SAUCENAO_API_KEY` env var) |
-| `log_level` | `"debug"` | Logger verbosity; logs are written to `~/.bc/bilic.log` |
+| `log_level` | `"debug"` | Logger verbosity (`debug`, `info`, `warn`, `error`, `fatal`); logs are written to `~/.bc/bilic.log` |
 
 ---
 
@@ -106,18 +108,25 @@ Configuration is stored in `~/.bc/bilic.conf` (JSON) and merged with built-in de
 |---|---|
 | `bilic tree` | Print all available subcommands in a tree view |
 | `bilic doctor` | Check runtime environment and external tools (`aria2c`, `wget`, `ffmpeg`) |
-| `bilic config [--json]` | Display active configuration (supports `--json`) |
+| `bilic config [show\|set\|unset\|init]` | View or update configuration (supports `--json`, `--force`) |
 | `bilic login` | Render login QR code in terminal and poll until confirmed |
 | `bilic user` | Show current user's UID, username, level, coins, and moral score |
 | `bilic search KEYWORD` | Search videos (`--page`, `--bv`, `--av`, `--pic`, `--sort`) |
-| `bilic play BVID` | Play video in a local player (`-p/--page`, `-q/--qn`, `--player`, `--no_launch`) |
-| `bilic down BVID` | Task-based resumable download (`-s`, `-e`, `-p`, `-q`, `-r/--rename`, `-w/--workers`, `-l/--list`, `-R/--remove`) |
-| `bilic tasks [ID]` | Manage download tasks (inspect, `--retry`, `--cancel`, `--remove`) |
+| `bilic play ID` | Play video or bangumi (`BV`/`ep`/`ss`, `-p`, `-q`, `-f/--format`, `--danmaku`, `--subtitle`, `--no_launch`, `--json`) |
+| `bilic bangumi ID` | Inspect or play bangumi seasons/episodes (`epXXX`/`ssXXX`, `-i/--info`, `-p`, `-q`, `-f`, `--danmaku`, `--subtitle`, `--json`) |
+| `bilic down BVID` | Task-based resumable download (`-s`, `-e`, `-p`, `-q`, `-f/--format`, `-r/--rename`, `-w/--workers`, `--danmaku`, `--subtitle`, `-l/--list`, `-R/--remove`) |
+| `bilic tasks [ID]` | Manage download tasks (inspect, `--retry`, `--cancel`, `--remove`, `--json`) |
+| `bilic feed` | Show dynamic feed of followed uploaders (`-t/--type`, `-p/--page`, `--offset`, `--json`) |
+| `bilic toview [list\|add\|del\|clear]` | Manage watch-later list (`--viewed`, `--json`) |
 | `bilic fav` | List favorite folders or search within them (`-s/--search`, `-m/--fav`, `-a/--all`) |
-| `bilic history` | View watch history (`-p/--page`, `-c/--count`) |
+| `bilic history` | View watch history (`-p/--page`, `-c/--count`, `--json`) |
 | `bilic vc BVID` | Fetch video comments (`-p/--page`, `--pic` to download comment images) |
+| `bilic like BVID` | Like or `--undo` unlike a video (supports `--json`) |
+| `bilic coin BVID` | Give 1 or 2 coins (`-n/--num`, `--like`, `--json`) |
+| `bilic triple BVID` | Like + coin + favourite in one shot (`--json`) |
+| `bilic checkin` | Check daily main-site experience tasks or report daily share (`--share BVID`, `--json`) |
 | `bilic manga [-i/--info]` | Daily Bilibili Manga check-in (`-i` to check status only) |
-| `bilic saucenao TARGET` | Reverse image search via SauceNAO for a URL or local file (`--db`) |
+| `bilic saucenao TARGET` | Reverse image search via SauceNAO for a URL or local file (`--db`, `--json`) |
 | `bilic version` / `-v` | Print current `bilic` version |
 
 ---
@@ -148,6 +157,13 @@ bilic play BV1zL411L75A --page 2 --qn 480
 
 # Print stream URL only without launching a player
 bilic play BV1zL411L75A --no_launch
+
+# Play with live danmaku (.ass) and CC subtitles (.srt) in mpv/vlc
+bilic play BV1zL411L75A --danmaku --subtitle
+
+# Inspect bangumi episodes and play an episode
+bilic bangumi ep12345 --info
+bilic play ep12345 --danmaku
 ```
 
 ### 3. Downloading & Task Management
@@ -199,7 +215,25 @@ bilic vc BV1zL411L75A --page 1
 bilic vc BV1zL411L75A --pic
 ```
 
-### 5. Manga Check-in & SauceNAO
+### 5. Feed, Watch-Later & Interactions
+
+```bash
+# View dynamic feed from followed uploaders
+bilic feed --type video
+
+# Manage watch-later list
+bilic toview
+bilic toview add BV1zL411L75A
+bilic toview del --viewed
+
+# Like / coin / triple / daily experience tasks
+bilic like BV1zL411L75A
+bilic coin BV1zL411L75A --num 2 --like
+bilic triple BV1zL411L75A
+bilic checkin
+```
+
+### 6. Manga Check-in & SauceNAO
 
 ```bash
 # Perform daily manga check-in / check status only

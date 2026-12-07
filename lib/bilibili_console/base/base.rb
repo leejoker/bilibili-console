@@ -6,6 +6,8 @@
 # https://opensource.org/licenses/MIT
 
 require_relative '../config'
+require_relative '../api'
+require_relative '../wbi'
 require_relative '../http/http'
 require 'json'
 require 'logger'
@@ -49,6 +51,13 @@ module Bilibili
       @cookies.map { |key, value| "#{key}=#{value}" }.join('; ')
     end
 
+    def csrf_token
+      token = @cookies.is_a?(Hash) ? (@cookies['bili_jct'] || @cookies[:bili_jct]).to_s : ''
+      raise '缺少 bili_jct 登录凭证，请先执行 bilic login' if token.empty?
+
+      token
+    end
+
     def save_cookie
       @client.api_http.cookies = @client.login_http.cookies
       json_str = @client.login_http.cookies.to_json
@@ -70,7 +79,43 @@ module Bilibili
       File.write(@opt[:cookie_json], '{}')
     end
 
+    # GET a /wbi/ endpoint: params are signed with the cached nav keys; when
+    # bilibili rejects the signature (-352/-403) the keys are refreshed once.
+    def get_jsona_wbi(base_url, params = {})
+      fresh = false
+      begin
+        keys = wbi_keys(force: fresh)
+        signed = Wbi.sign(params, keys[:img_key], keys[:sub_key])
+        get_jsona("#{base_url}?#{Wbi.encode_query(signed)}")
+      rescue BiliHttp::RequestBlockedError, BiliHttp::ApiError => e
+        raise if fresh || !wbi_signature_error?(e)
+
+        $log&.warn("wbi 签名被拒绝，刷新 key 后重试：#{e.message}")
+        fresh = true
+        retry
+      end
+    end
+
+    def wbi_keys(force: false)
+      cache = Wbi::KeyCache.new(@opt[:wbi_cache])
+      cached = force ? nil : cache.read
+      return cached if cached
+
+      nav = get_jsona(Api::Login::NAV)
+      img = nav.is_a?(Hash) ? nav.dig(:wbi_img, :img_url) : nil
+      sub = nav.is_a?(Hash) ? nav.dig(:wbi_img, :sub_url) : nil
+      raise BiliHttp::ApiError, '无法从 nav 接口获取 wbi_img，WBI 签名不可用' if img.to_s.empty? || sub.to_s.empty?
+
+      keys = { img_key: Wbi.key_from_url(img), sub_key: Wbi.key_from_url(sub) }
+      cache.write(keys[:img_key], keys[:sub_key])
+      keys
+    end
+
     private
+
+    def wbi_signature_error?(error)
+      error.message.match?(/-352|-403/)
+    end
 
     def write_cookie(cookie)
       File.write(@opt[:cookie_json], cookie)

@@ -33,16 +33,41 @@ class BiliConsole < Thor
     puts "bilic #{Bilibili::VERSION}"
   end
 
-  desc 'config', '查看生效配置（默认值叠加 ~/.bc/bilic.conf）'
-  option :json, desc: '以 JSON 输出', type: :boolean
+  desc 'config [show|set KEY VALUE|unset KEY|init]', '查看或修改配置（默认值叠加 ~/.bc/bilic.conf）'
+  long_desc <<~DESC
+    bilic config                    查看生效配置
+    bilic config set proxy 127.0.0.1:7890
+    bilic config unset player
+    bilic config init [--force]     写入配置模板
 
-  def config
-    opt = Bilibili::Config.new.options
-    if options[:json]
-      puts JSON.pretty_generate(opt)
+    可写配置项：#{Bilibili::ConfigStore::KEYS.keys.join(', ')}
+  DESC
+  option :json, desc: '以 JSON 输出', type: :boolean
+  option :force, desc: 'init 时覆盖已有配置文件', type: :boolean
+
+  def config(action = 'show', key = nil, value = nil)
+    store = Bilibili::ConfigStore.new
+    case action
+    when 'show' then show_config
+    when 'set'
+      raise Thor::Error, '用法：bilic config set KEY VALUE' if key.nil? || value.nil?
+
+      stored = store.set(key, value)
+      emit_config_change({ action: 'set', key: key, value: stored, path: store.path }, "已设置 #{key} = #{stored.inspect}")
+    when 'unset'
+      raise Thor::Error, '用法：bilic config unset KEY' if key.nil?
+
+      existed = store.unset(key)
+      emit_config_change({ action: 'unset', key: key, removed: existed, path: store.path },
+                         existed ? "已移除 #{key}" : "#{key} 本来就未设置")
+    when 'init'
+      data = store.init(force: options[:force])
+      emit_config_change({ action: 'init', path: store.path, data: data }, "已写入配置模板 #{store.path}")
     else
-      opt.each { |key, value| puts "#{key}: #{value}" }
+      raise Thor::Error, "未知操作 #{action}，可用：show / set / unset / init"
     end
+  rescue ArgumentError => e
+    raise Thor::Error, e.message
   end
 
   desc 'tree', '以树形打印所有命令'
@@ -124,18 +149,22 @@ class BiliConsole < Thor
   option :start, aliases: :s, desc: '起始分P（默认 1）'
   option :end, aliases: :e, desc: '结束分P'
   option :page, aliases: :p, desc: '只下载指定分P'
-  option :qn, aliases: :q, desc: '清晰度 240/360/480/720/1080（默认 720）'
+  option :qn, aliases: :q, desc: '清晰度 240/360/480/720/1080/1080+/1080P60/4K/HDR（默认 720）'
+  option :format, aliases: :f, desc: '流格式 dash（音视频分离后 ffmpeg 合并为 mp4）/ flv，默认取配置 stream_format'
   option :rename, aliases: :r, desc: '重命名下载文件前缀'
   option :list, aliases: :l, desc: '列出已下载的视频', type: :boolean
   option :remove, aliases: :R, desc: '按 BV 号删除已下载的视频', type: :boolean
   option :yes, aliases: :y, desc: '删除时不再询问', type: :boolean
   option :workers, aliases: :w, desc: '并发下载数（默认 1）', default: '1'
+  option :danmaku, desc: '同时下载弹幕并转为 .ass 字幕', type: :boolean
+  option :subtitle, desc: '同时下载官方 CC 字幕为 .srt（若有）', type: :boolean
 
   def download_video(id = nil)
     return list_downloaded if options[:list]
     return remove_downloaded(id) if options[:remove]
     raise Thor::RequiredArgumentMissingError, '缺少 BV 号，例如 bilic down BV1xx411c7mD（列已下载用 -l，删除用 -R）' if id.nil?
 
+    validate_format!
     options_dup = options.dup
     options_dup[:start] = 1 if options[:start].nil?
     options_dup[:qn] = '720' if options[:qn].nil?
@@ -145,9 +174,12 @@ class BiliConsole < Thor
   desc 'history', '查看观看历史'
   option :page, aliases: :p, desc: '页码（默认 1）', default: '1'
   option :count, aliases: :c, desc: '每页条数（默认 20）', default: '20'
+  option :json, desc: '以 JSON 输出', type: :boolean
 
   def history
     items = BILI_CONSOLE.history(options)
+    return puts(JSON.pretty_generate({ items: items.map(&:to_h) })) if options[:json]
+
     if items.empty?
       puts '没有观看记录，或登录状态已失效（bilic login）'
       return
@@ -165,31 +197,46 @@ class BiliConsole < Thor
     end
   end
 
-  desc 'play BVID', '用本地播放器播放在线视频'
-  option :page, aliases: :p, desc: '分P（默认 1）', default: '1'
-  option :qn, aliases: :q, desc: '清晰度 240/360/480/720/1080（默认取配置 video_qn）'
+  desc 'play BVID', '用本地播放器播放在线视频（支持 BV / ep / ss）'
+  option :page, aliases: :p, desc: '分P或剧集序号（默认 1）', default: '1'
+  option :qn, aliases: :q, desc: '清晰度 240/360/480/720/1080/1080+/1080P60/4K/HDR（默认取配置 video_qn）'
   option :player, desc: '播放器命令，留空依次尝试 mpv / vlc / xdg-open'
+  option :format, aliases: :f, desc: '流格式 dash（音视频分离，需 mpv/vlc）/ flv（单文件），默认取配置 stream_format'
+  option :danmaku, desc: '加载实时弹幕（需 mpv/vlc）', type: :boolean
+  option :subtitle, desc: '加载官方 CC 字幕（若有，需 mpv/vlc）', type: :boolean
   option :no_launch, desc: '只打印播放地址，不启动播放器', type: :boolean
+  option :json, desc: '以 JSON 输出（仅与 --no-launch 一起使用时不启动播放器）', type: :boolean
 
   def play(id = nil)
     raise Thor::RequiredArgumentMissingError, '缺少 BV 号，例如 bilic play BV1xx411c7mD' if id.nil?
 
+    validate_format!
     info = BILI_CONSOLE.play(id, options)
-    return puts('未找到可播放的分P，请检查 bv 号') if info.nil?
+    if info.nil?
+      return puts(JSON.generate({ found: false, id: id })) if options[:json]
 
-    puts "url:   #{info[:url]}"
-    puts "title: #{info[:title]}"
-    puts "part:  #{info[:part]}"
+      return puts('未找到可播放的分P，请检查 bv 号')
+    end
+    return puts(JSON.pretty_generate(info.merge(found: true, launched: !options[:no_launch]))) if options[:json]
+
+    puts "url:     #{info[:url]}"
+    puts "audio:   #{info[:audio_url]}" if info[:audio_url]
+    puts "title:   #{info[:title]}"
+    puts "part:    #{info[:part]}"
+    puts "format:  #{info[:format]}"
+    puts "quality: #{info[:quality_label]}#{" (#{info[:codec]} #{info[:width]}x#{info[:height]})" if info[:codec]}"
     puts '仅输出地址，未启动播放器' if options[:no_launch]
   end
 
   desc 'saucenao TARGET', '以图搜图（saucenao，需在配置里填 saucenao_api_key）'
   option :db, desc: 'saucenao 库编号（默认 999）', default: '999'
+  option :json, desc: '以 JSON 输出', type: :boolean
 
   def saucenao(target = nil)
     raise Thor::RequiredArgumentMissingError, '缺少图片参数，例如 bilic saucenao https://i0.hdslb.com/xxx.jpg' if target.nil?
 
     results = BILI_CONSOLE.saucenao(target, options)
+    return puts(JSON.pretty_generate({ results: results.map(&:to_h) })) if options[:json]
     return puts('没有匹配结果') if results.empty?
 
     results.first(5).each do |result|
@@ -209,6 +256,7 @@ class BiliConsole < Thor
   option :remove, desc: '删除任务记录（已下载的文件保留）', type: :boolean
   option :yes, desc: '删除时不再询问', type: :boolean
   option :workers, aliases: :w, desc: '并发下载数（默认 1）', default: '1'
+  option :json, desc: '以 JSON 输出（列表 / 详情 / 操作结果）', type: :boolean
 
   def tasks(id = nil)
     return list_tasks if id.nil?
@@ -295,7 +343,186 @@ class BiliConsole < Thor
     end
   end
 
+  desc 'feed', '查看关注 UP 主动态'
+  option :type, aliases: :t, desc: '动态类型：video(默认) / all / pgc / article', default: 'video'
+  option :page, aliases: :p, desc: '页码（默认 1）', default: '1'
+  option :offset, desc: '分页游标 offset'
+  option :json, desc: '以 JSON 输出', type: :boolean
+
+  def feed
+    res = BILI_CONSOLE.feed(options)
+    if options[:json]
+      return puts(JSON.pretty_generate({ items: res[:items].map(&:to_h), offset: res[:offset],
+                                         has_more: res[:has_more] }))
+    end
+    return puts('没有动态，或登录状态已失效（bilic login）') if res[:items].empty?
+
+    res[:items].each do |item|
+      puts <<~FEED
+        author:   #{item.author} (#{item.pub_time})
+        bv:       #{item.bvid}
+        title:    #{item.title}
+        desc:     #{item.desc}
+        -----------------------------------------------------------------------
+      FEED
+    end
+    puts "next offset: #{res[:offset]}" unless res[:offset].empty?
+  end
+
+  desc 'toview [list|add BVID|del AID|clear]', '查看或管理稍后再看列表'
+  option :viewed, desc: 'del 时删除所有已观看视频', type: :boolean
+  option :json, desc: '以 JSON 输出', type: :boolean
+
+  def toview(action = 'list', target = nil)
+    case action
+    when 'list'
+      items = BILI_CONSOLE.toview_list
+      return puts(JSON.pretty_generate({ items: items.map(&:to_h) })) if options[:json]
+      return puts('稍后再看列表为空') if items.empty?
+
+      items.each do |item|
+        puts <<~TOVIEW
+          aid:    #{item.aid}
+          bv:     #{item.bvid}
+          title:  #{item.title}
+          author: #{item.owner_name}
+          -----------------------------------------------------------------------
+        TOVIEW
+      end
+    when 'add'
+      raise Thor::Error, '用法：bilic toview add BVID' if target.nil?
+
+      BILI_CONSOLE.toview_add(target)
+      emit_action_result({ ok: true, action: 'add', id: target }, "已添加到稍后再看: #{target}")
+    when 'del'
+      BILI_CONSOLE.toview_remove(aid: target, viewed: options[:viewed])
+      emit_action_result({ ok: true, action: 'del', aid: target, viewed: !!options[:viewed] }, '已从稍后再看移除')
+    when 'clear'
+      BILI_CONSOLE.toview_clear
+      emit_action_result({ ok: true, action: 'clear' }, '已清空稍后再看列表')
+    else
+      raise Thor::Error, "未知操作 #{action}，可用：list / add / del / clear"
+    end
+  rescue ArgumentError => e
+    raise Thor::Error, e.message
+  end
+
+  desc 'bangumi ID', '查看或播放番剧/剧集（epXXX 或 ssXXX）'
+  option :info, aliases: :i, desc: '只列出剧集信息与分集列表', type: :boolean
+  option :page, aliases: :p, desc: '播放指定第 N 集'
+  option :qn, aliases: :q, desc: '清晰度'
+  option :format, aliases: :f, desc: '流格式 dash / flv'
+  option :player, desc: '播放器命令'
+  option :danmaku, desc: '加载实时弹幕', type: :boolean
+  option :subtitle, desc: '加载官方 CC 字幕', type: :boolean
+  option :no_launch, desc: '只打印播放地址，不启动播放器', type: :boolean
+  option :json, desc: '以 JSON 输出', type: :boolean
+
+  def bangumi(id = nil)
+    raise Thor::RequiredArgumentMissingError, '缺少番剧 ID，例如 bilic bangumi ep12345 或 ss12345' if id.nil?
+
+    if options[:info]
+      season = BILI_CONSOLE.bangumi_info(id)
+      return puts(JSON.pretty_generate(season)) if options[:json]
+
+      puts "#{season[:title]} (ss#{season[:season_id]}, 共 #{season[:episodes].size} 集)"
+      season[:episodes].each_with_index do |ep, idx|
+        puts "  [#{idx + 1}] ep#{ep[:ep_id]} #{ep[:title]} #{ep[:long_title]} #{ep[:badge]}".strip
+      end
+      return
+    end
+    invoke :play, [id], options
+  rescue ArgumentError => e
+    raise Thor::Error, e.message
+  end
+
+  desc 'like BVID', '给视频点赞（或 --undo 取消点赞）'
+  option :undo, desc: '取消点赞', type: :boolean
+  option :json, desc: '以 JSON 输出', type: :boolean
+
+  def like(bvid = nil)
+    raise Thor::RequiredArgumentMissingError, '缺少 BV 号，例如 bilic like BV1xx411c7mD' if bvid.nil?
+
+    BILI_CONSOLE.like_video(bvid, undo: options[:undo])
+    msg = options[:undo] ? "已取消点赞: #{bvid}" : "已点赞: #{bvid}"
+    emit_action_result({ ok: true, action: options[:undo] ? 'unlike' : 'like', bvid: bvid }, msg)
+  end
+
+  desc 'coin BVID', '给视频投币（1 或 2 枚）'
+  option :num, aliases: :n, desc: '投币数量（1 或 2，默认 1）', default: '1'
+  option :like, desc: '同时点赞', type: :boolean
+  option :json, desc: '以 JSON 输出', type: :boolean
+
+  def coin(bvid = nil)
+    raise Thor::RequiredArgumentMissingError, '缺少 BV 号，例如 bilic coin BV1xx411c7mD' if bvid.nil?
+
+    BILI_CONSOLE.coin_video(bvid, num: options[:num], select_like: options[:like])
+    emit_action_result({ ok: true, action: 'coin', bvid: bvid, num: options[:num].to_i }, "已投币: #{bvid}")
+  end
+
+  desc 'triple BVID', '一键三连（点赞 + 投币 + 收藏）'
+  option :json, desc: '以 JSON 输出', type: :boolean
+
+  def triple(bvid = nil)
+    raise Thor::RequiredArgumentMissingError, '缺少 BV 号，例如 bilic triple BV1xx411c7mD' if bvid.nil?
+
+    res = BILI_CONSOLE.triple_video(bvid)
+    emit_action_result({ ok: true, action: 'triple', bvid: bvid, detail: res }, "已一键三连: #{bvid}")
+  end
+
+  desc 'checkin', '查看主站每日经验任务完成情况，或上报每日分享'
+  option :share, desc: '指定 BV 号执行每日分享任务'
+  option :json, desc: '以 JSON 输出', type: :boolean
+
+  def checkin
+    if options[:share]
+      BILI_CONSOLE.share_video(options[:share])
+      return emit_action_result({ ok: true, action: 'share', bvid: options[:share] }, "已完成每日分享: #{options[:share]}")
+    end
+    reward = BILI_CONSOLE.exp_reward
+    return puts(JSON.pretty_generate(reward)) if options[:json]
+
+    puts <<~REWARD
+      每日登录: #{reward[:login] ? '已完成' : '未完成'}
+      每日观看: #{reward[:watch] ? '已完成' : '未完成'}
+      每日投币: #{reward[:coins]} 经验
+      每日分享: #{reward[:share] ? '已完成' : '未完成'}
+    REWARD
+  end
+
   no_commands do
+    def show_config
+      opt = Bilibili::Config.new.options
+      if options[:json]
+        puts JSON.pretty_generate(opt)
+      else
+        opt.each { |key, value| puts "#{key}: #{value}" }
+      end
+    end
+
+    def emit_config_change(payload, message)
+      if options[:json]
+        puts JSON.pretty_generate(payload)
+      else
+        puts message
+      end
+    end
+
+    def emit_action_result(payload, message)
+      if options[:json]
+        puts JSON.pretty_generate(payload)
+      else
+        puts message
+      end
+    end
+
+    def validate_format!
+      fmt = options[:format]
+      return if fmt.nil? || Bilibili::StreamSelector::FORMATS.include?(fmt.to_s.downcase)
+
+      raise Thor::Error, "未知流格式 #{fmt}，可用：#{Bilibili::StreamSelector::FORMATS.join(' / ')}"
+    end
+
     def list_downloaded
       items = BILI_CONSOLE.downloaded_items
       if items.empty?
@@ -330,6 +557,7 @@ class BiliConsole < Thor
 
     def list_tasks
       tasks = BILI_CONSOLE.download_tasks
+      return puts(JSON.pretty_generate({ tasks: tasks.map(&:to_h) })) if options[:json]
       return puts('没有下载任务') if tasks.empty?
 
       tasks.each { |task| print_task(task) }
@@ -337,21 +565,39 @@ class BiliConsole < Thor
 
     def show_task(id)
       task = BILI_CONSOLE.find_download_task(id)
-      return puts("未找到任务 #{id}") if task.nil?
+      if task.nil?
+        return puts(JSON.generate({ found: false, id: id })) if options[:json]
+
+        return puts("未找到任务 #{id}")
+      end
+      return puts(JSON.pretty_generate(task.to_h.merge(found: true))) if options[:json]
 
       print_task(task, detail: true)
     end
 
     def retry_task(id)
       task = BILI_CONSOLE.retry_download_task(id, options)
-      return puts("未找到任务 #{id}") if task.nil?
+      if task.nil?
+        return puts(JSON.generate({ found: false, id: id })) if options[:json]
+
+        return puts("未找到任务 #{id}")
+      end
+      return puts(JSON.pretty_generate(task.to_h.merge(found: true, action: 'retry'))) if options[:json]
 
       print_task_summary(task)
     end
 
     def cancel_task(id)
       task = BILI_CONSOLE.cancel_download_task(id)
-      return puts("未找到任务 #{id}") if task.nil?
+      if task.nil?
+        return puts(JSON.generate({ found: false, id: id })) if options[:json]
+
+        return puts("未找到任务 #{id}")
+      end
+      if options[:json]
+        return puts(JSON.pretty_generate({ found: true, action: 'cancel', id: task.id, status: task.status,
+                                           done: task.done? }))
+      end
       return puts("任务 #{task.id} 已完成，无需取消") if task.done?
 
       puts "已请求取消 #{task.id}（当前状态 #{task.status}）"
@@ -359,7 +605,12 @@ class BiliConsole < Thor
 
     def remove_task(id)
       task = BILI_CONSOLE.remove_download_task(id)
-      return puts("未找到任务 #{id}") if task.nil?
+      if task.nil?
+        return puts(JSON.generate({ found: false, id: id })) if options[:json]
+
+        return puts("未找到任务 #{id}")
+      end
+      return puts(JSON.pretty_generate({ found: true, action: 'remove', id: task.id, dir: task.dir })) if options[:json]
 
       puts "已删除任务记录 #{task.id}（下载文件保留在 #{task.dir}）"
     end

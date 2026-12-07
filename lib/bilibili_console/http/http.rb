@@ -261,9 +261,10 @@ module BiliHttp
       json_data(get(http, url))
     end
 
-    def get(http, url)
+    def get(http, url, extra_headers = {})
+      headers = BiliHttp.headers.merge(extra_headers)
       request = {
-        headers: BiliHttp.headers,
+        headers: headers,
         path: URI(url)
       }
       http.get(request)
@@ -297,11 +298,8 @@ module BiliHttp
       return if data.nil? || data.empty?
 
       body = BiliHttp::ResponseBody.new(JSON.parse(data, symbolize_names: true))
-      if body.data.nil?
-        raise BiliHttp::ApiError, "bilibili 接口错误：code=#{body.code} message=#{body.message}" unless body.code.to_i.zero?
-
-        return body
-      end
+      raise BiliHttp::ApiError, "bilibili 接口错误：code=#{body.code} message=#{body.message}" unless body.code.to_i.zero?
+      return body if body.data.nil?
 
       body.status && body.data.empty? ? body : body.data
     end

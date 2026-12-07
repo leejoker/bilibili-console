@@ -43,6 +43,24 @@ module Bilibili
 
       ((@progress.to_f / @duration) * 100).round(1)
     end
+
+    def to_h
+      {
+        bvid: @bvid,
+        title: @title,
+        author_name: @author_name,
+        author_mid: @author_mid,
+        cid: @cid,
+        page: @page,
+        part: @part,
+        progress: @progress,
+        duration: @duration,
+        progress_percent: progress_percent,
+        viewed_at: viewed_at,
+        business: @business,
+        uri: @uri
+      }
+    end
   end
 
   # bilibili watch history interfaces

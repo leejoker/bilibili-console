@@ -18,7 +18,7 @@ module BiliHttp
       @message = json[:message]
       @ts = json[:ts]
       @status = json[:status]
-      @data = json[:data]
+      @data = json.key?(:data) ? json[:data] : json[:result]
     end
 
     def to_s
