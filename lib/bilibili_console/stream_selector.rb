@@ -18,8 +18,8 @@ module Bilibili
       6 => '240P', 16 => '360P', 32 => '480P', 64 => '720P', 74 => '720P60', 80 => '1080P',
       112 => '1080P+', 116 => '1080P60', 120 => '4K', 125 => 'HDR', 126 => 'Dolby Vision', 127 => '8K'
     }.freeze
-    # P2P / PCDN hosts that frequently refuse non-browser clients
-    UNSTABLE_HOST = /mcdn\.bilivideo|szbdyd\.com/
+    # P2P / PCDN and Akamai mirror hosts that frequently reject non-browser clients (mpv/ffmpeg) with 403
+    UNSTABLE_HOST = /mcdn\.bilivideo|szbdyd\.com|akamaized\.net/
 
     module_function
 

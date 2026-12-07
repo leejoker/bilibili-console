@@ -23,6 +23,7 @@ RSpec.describe Bilibili::LocalPlayer do
       player.play('https://example.com/video.mp4')
 
       expect(player).to have_received(:system).with(
+        {},
         '/usr/bin/mpv',
         'https://example.com/video.mp4',
         "--user-agent=#{described_class::USER_AGENT}",
@@ -37,6 +38,7 @@ RSpec.describe Bilibili::LocalPlayer do
       player.play('https://example.com/video.mp4')
 
       expect(player).to have_received(:system).with(
+        {},
         '/usr/bin/vlc',
         'https://example.com/video.mp4',
         "--http-referrer=#{described_class::REFERER}",
@@ -51,6 +53,7 @@ RSpec.describe Bilibili::LocalPlayer do
       player.play('https://example.com/v.m4s', audio_url: 'https://example.com/a.m4s')
 
       expect(player).to have_received(:system).with(
+        {},
         '/usr/bin/mpv',
         'https://example.com/v.m4s',
         "--user-agent=#{described_class::USER_AGENT}",

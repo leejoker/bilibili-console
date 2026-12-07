@@ -49,6 +49,7 @@ RSpec.describe Bilibili::LocalPlayer do
     mpv.play('https://example.com/v.mp4', sub_files: ['/tmp/dm.ass', '/tmp/cc.srt'])
 
     expect(mpv).to have_received(:system).with(
+      {},
       '/usr/bin/mpv',
       'https://example.com/v.mp4',
       "--user-agent=#{described_class::USER_AGENT}",
