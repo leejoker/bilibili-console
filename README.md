@@ -27,10 +27,10 @@
 ## 核心特性
 
 - **账号与鉴权**：终端二维码扫码登录，自动持久化 Cookie，支持查看用户信息（UID、昵称、等级、硬币、节操值）。
-- **视频搜索与播放**：支持关键词/BV/AV 搜索、排序、封面保存；支持自动解析播放流并调用本地播放器（`mpv` / `vlc` / `xdg-open`），自动注入防盗链 `Referer`。
-- **任务化断点续传下载**：基于 `~/.bc/tasks.json` 管理下载任务，支持指定分 P 或分 P 范围、清晰度选择（最高支持 4K / HDR）、多并发 `workers`、失败重试、任务取消与 `ffmpeg` 自动合并。
-- **社区与个人数据**：查看与检索个人收藏夹、浏览观看历史、获取视频评论区及评论配图。
-- **实用扩展**：哔哩哔哩漫画每日签到、SauceNAO 以图搜图、运行环境诊断（`doctor`）与统一配置管理（`config`）。
+- **视频搜索与播放**：支持 WBI 签名搜索（关键词/BV/AV、排序、封面保存）；支持 **DASH 音视频分离流**与传统 FLV 流，支持调用本地播放器（`mpv` / `vlc` / `xdg-open`）自动注入防盗链 `Referer` 及外挂音轨、**实时弹幕（`.ass`）与官方 CC 字幕（`.srt`）**，并支持直接播放 `ep` / `ss` 番剧。
+- **任务化断点续传下载**：基于 `~/.bc/tasks.json` 管理下载任务，支持 DASH 自动混流为 `.mp4`、指定分 P 或分 P 范围、清晰度选择（最高支持 4K / HDR）、多并发 `workers`、过期链接自动刷新、失败重试、任务取消，并可选保存弹幕 `.ass` 与字幕 `.srt`。
+- **社区、动态与个人数据**：查看关注 UP 主动态（`feed`）、管理“稍后再看”（`toview`）、查看与检索收藏夹、浏览观看历史、获取视频评论区及评论配图。
+- **互动与实用扩展**：视频点赞（`like`）、投币（`coin`）、一键三连（`triple`）、主站每日经验任务（`checkin`）、哔哩哔哩漫画每日签到（`manga`）、SauceNAO 以图搜图、运行环境诊断（`doctor`）与交互式配置管理（`config set/unset/init`）。
 
 ---
 
@@ -88,15 +88,17 @@ pip install -e agent-harness
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `proxy` | `null` | HTTP / SOCKS 代理地址（例如 `"127.0.0.1:7890"`），直连受限时建议配置 |
-| `proxy_type` | `"http"` | 代理协议类型，支持 `"http"` / `"socks"` |
+| `proxy` | `null` | HTTP / SOCKS 代理地址（例如 `"127.0.0.1:7890"`）；未配置时自动回退读取 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` |
+| `proxy_type` | `"http"` | 代理协议类型，支持 `"http"` / `"socks"` / `"socks5"` |
 | `player` | `null` | 自定义播放器路径或命令；留空按 `mpv` -> `vlc` -> `xdg-open` 顺序探测 |
 | `download_dir` | `~/.bc/downloads` | 视频下载存储目录 |
 | `video_qn` | `"720"` | 默认清晰度（`240`、`360`、`480`、`720`、`720P60`、`1080`、`1080+`、`1080P60`、`4K`、`HDR`） |
+| `video_codec` | `"avc"` | DASH 优先视频编码（`avc` / `hevc` / `av1`） |
+| `stream_format` | `"dash"` | 默认流格式（`dash` 音视频分离 / `flv` 单文件） |
 | `enable_aria2` | `false` | 是否启用 `aria2c` 进行下载 |
 | `aria_thread_num` | `3` | `aria2c` 并发下载线程数 |
 | `saucenao_api_key` | `null` | SauceNAO API Key（也可通过环境变量 `SAUCENAO_API_KEY` 提供） |
-| `log_level` | `"debug"` | 日志级别，日志写入 `~/.bc/bilic.log` |
+| `log_level` | `"debug"` | 日志级别（`debug` / `info` / `warn` / `error` / `fatal`），日志写入 `~/.bc/bilic.log` |
 
 ---
 
@@ -106,18 +108,25 @@ pip install -e agent-harness
 |---|---|
 | `bilic tree` | 树形列出所有可用子命令 |
 | `bilic doctor` | 检测运行环境与外部依赖（`aria2c`、`wget`、`ffmpeg`） |
-| `bilic config [--json]` | 查看当前生效配置（支持 `--json` 输出） |
+| `bilic config [show\|set\|unset\|init]` | 查看或修改配置（支持 `--json`、`--force`） |
 | `bilic login` | 终端打印二维码并轮询扫码登录，成功后持久化 Cookie |
-| `bilic user` | 查看当前登录用户的 UID、昵称、等级、硬币与节操值 |
+| `bilic user` | 查看当前登录用户的 UID、昵称、等级、硬币及节操值 |
 | `bilic search KEYWORD` | 搜索视频（`--page`, `--bv`, `--av`, `--pic`, `--sort`） |
-| `bilic play BVID` | 启动本地播放器播放视频（`-p/--page`, `-q/--qn`, `--player`, `--no_launch`） |
-| `bilic down BVID` | 任务化断点续传下载（`-s`, `-e`, `-p`, `-q`, `-r/--rename`, `-w/--workers`, `-l/--list`, `-R/--remove`） |
-| `bilic tasks [ID]` | 管理下载任务（详情查看、`--retry`, `--cancel`, `--remove`） |
+| `bilic play ID` | 启动本地播放器播放视频/番剧（支持 `BV`/`ep`/`ss`，`-p`, `-q`, `-f/--format`, `--danmaku`, `--subtitle`, `--no_launch`, `--json`） |
+| `bilic bangumi ID` | 查看或播放番剧/剧集（`epXXX`/`ssXXX`，`-i/--info`, `-p`, `-q`, `-f`, `--danmaku`, `--subtitle`, `--json`） |
+| `bilic down BVID` | 任务化断点续传下载（`-s`, `-e`, `-p`, `-q`, `-f/--format`, `-r/--rename`, `-w/--workers`, `--danmaku`, `--subtitle`, `-l/--list`, `-R/--remove`） |
+| `bilic tasks [ID]` | 管理下载任务（详情查看、`--retry`, `--cancel`, `--remove`, `--json`） |
+| `bilic feed` | 查看关注 UP 主动态（`-t/--type`, `-p/--page`, `--offset`, `--json`） |
+| `bilic toview [list\|add\|del\|clear]` | 查看或管理稍后再看列表（`--viewed`, `--json`） |
 | `bilic fav` | 查看收藏夹列表，或使用 `-s/--search` 在收藏夹内检索视频 |
-| `bilic history` | 查看观看历史记录（`-p/--page`, `-c/--count`） |
+| `bilic history` | 查看观看历史记录（`-p/--page`, `-c/--count`, `--json`） |
 | `bilic vc BVID` | 获取视频评论区内容（`-p/--page`, `--pic` 下载评论图片） |
+| `bilic like BVID` | 视频点赞（`--undo` 取消点赞，支持 `--json`） |
+| `bilic coin BVID` | 视频投币（`-n/--num 1\|2`, `--like`, `--json`） |
+| `bilic triple BVID` | 一键三连（点赞 + 投币 + 收藏，支持 `--json`） |
+| `bilic checkin` | 查看主站每日经验任务完成情况，或 `--share BVID` 上报每日分享（支持 `--json`） |
 | `bilic manga [-i/--info]` | 哔哩哔哩漫画每日签到（`-i` 仅查看签到状态） |
-| `bilic saucenao TARGET` | SauceNAO 以图搜图，支持图片 URL 或本地文件路径（`--db`） |
+| `bilic saucenao TARGET` | SauceNAO 以图搜图，支持图片 URL 或本地文件路径（`--db`, `--json`） |
 | `bilic version` / `-v` | 查看当前 `bilic` 版本 |
 
 ---
@@ -148,6 +157,13 @@ bilic play BV1zL411L75A --page 2 --qn 480
 
 # 仅输出直链地址，不启动播放器
 bilic play BV1zL411L75A --no_launch
+
+# 播放时自动挂载实时弹幕与官方 CC 字幕（需 mpv/vlc）
+bilic play BV1zL411L75A --danmaku --subtitle
+
+# 查看番剧分集并播放指定集数
+bilic bangumi ep12345 --info
+bilic play ep12345 --danmaku
 ```
 
 ### 3. 视频下载与任务管理
@@ -199,7 +215,25 @@ bilic vc BV1zL411L75A --page 1
 bilic vc BV1zL411L75A --pic
 ```
 
-### 5. 漫画签到与以图搜图
+### 5. 动态、稍后再看与快捷互动
+
+```bash
+# 查看关注 UP 主最新视频动态
+bilic feed --type video
+
+# 管理稍后再看列表
+bilic toview
+bilic toview add BV1zL411L75A
+bilic toview del --viewed
+
+# 点赞 / 投币 / 一键三连 / 主站每日任务状态
+bilic like BV1zL411L75A
+bilic coin BV1zL411L75A --num 2 --like
+bilic triple BV1zL411L75A
+bilic checkin
+```
+
+### 6. 漫画签到与以图搜图
 
 ```bash
 # 漫画每日签到 / 仅查看签到状态
