@@ -62,4 +62,19 @@ RSpec.describe BiliHttp::BiliHttpClient do
       expect(client).to have_received(:perform_request).exactly(BiliHttp::BLOCK_RETRY_LIMIT + 1).times
     end
   end
+
+  describe BiliHttp::HttpClient do
+    let(:wrapper) { described_class.new }
+
+    it 'falls back to :result when :data is absent (PGC endpoints)' do
+      data = wrapper.json_data('{"code":0,"message":"success","result":{"season_id":123}}')
+      expect(data).to eq({ season_id: 123 })
+    end
+
+    it 'raises ApiError when code is non-zero even if data is present' do
+      expect do
+        wrapper.json_data('{"code":65006,"message":"已赞过","data":{}}')
+      end.to raise_error(BiliHttp::ApiError, /65006/)
+    end
+  end
 end

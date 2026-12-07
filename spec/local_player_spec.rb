@@ -43,6 +43,28 @@ RSpec.describe Bilibili::LocalPlayer do
         "--http-user-agent=#{described_class::USER_AGENT}"
       )
     end
+
+    it 'passes --audio-file to mpv when DASH audio_url is given' do
+      player = described_class.new('/usr/bin/mpv')
+      allow(player).to receive(:system).and_return(true)
+
+      player.play('https://example.com/v.m4s', audio_url: 'https://example.com/a.m4s')
+
+      expect(player).to have_received(:system).with(
+        '/usr/bin/mpv',
+        'https://example.com/v.m4s',
+        "--user-agent=#{described_class::USER_AGENT}",
+        "--http-header-fields=Referer: #{described_class::REFERER}",
+        '--audio-file=https://example.com/a.m4s'
+      )
+    end
+
+    it 'raises when player cannot load a separate DASH audio track' do
+      player = described_class.new('/usr/bin/ffplay')
+      expect do
+        player.play('https://example.com/v.m4s', audio_url: 'https://example.com/a.m4s')
+      end.to raise_error(RuntimeError, /不支持外挂 DASH 音轨/)
+    end
   end
 end
 

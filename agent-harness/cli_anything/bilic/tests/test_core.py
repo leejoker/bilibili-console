@@ -583,3 +583,123 @@ class TestCliSurface:
     def test_unknown_command_fails(self):
         result = self._runner().invoke(bilic_cli.cli, ["nope"])
         assert result.exit_code != 0
+
+
+class TestNewP1Commands:
+    def _runner(self):
+        return CliRunner()
+
+    def test_play_no_launch_executes_under_dry_run(self, monkeypatch, state_dir):
+        seen = _fake_run(
+            monkeypatch,
+            stdout=json.dumps({"found": True, "url": "https://cdn/v.m4s", "format": "dash"}),
+        )
+        result = self._runner().invoke(
+            bilic_cli.cli,
+            ["--dry-run", "--json", "play", "BV1xx411c7mD", "--no-launch", "--format", "dash"],
+        )
+        assert result.exit_code == 0
+        payload = json.loads(result.output)
+        assert payload["ok"] is True
+        assert payload["data"]["format"] == "dash"
+        assert "--no-launch" in seen[0]["argv"]
+        assert "--json" in seen[0]["argv"]
+
+    def test_play_launch_is_blocked_by_dry_run(self, monkeypatch, state_dir):
+        monkeypatch.setattr(bilic_backend, "find_bilic", lambda env=None: "/usr/bin/bilic")
+        monkeypatch.setattr(
+            bilic_backend.subprocess,
+            "run",
+            lambda *a, **kw: pytest.fail("play launch must not execute under --dry-run"),
+        )
+        result = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "play", "BV1xx411c7mD"])
+        assert result.exit_code == 0
+        payload = json.loads(result.output)
+        assert payload["dry_run"] is True
+        assert payload["upstream"]["executed"] is False
+
+    def test_tasks_list_and_mutating_dry_run(self, monkeypatch, state_dir):
+        seen = _fake_run(monkeypatch, stdout=json.dumps({"tasks": [{"id": "t1", "status": "done"}]}))
+        res_list = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "tasks"])
+        assert res_list.exit_code == 0
+        assert json.loads(res_list.output)["data"]["tasks"][0]["id"] == "t1"
+        assert "--json" in seen[0]["argv"]
+
+        monkeypatch.setattr(
+            bilic_backend.subprocess,
+            "run",
+            lambda *a, **kw: pytest.fail("tasks --retry must not execute under --dry-run"),
+        )
+        res_retry = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "tasks", "t1", "--retry"])
+        assert res_retry.exit_code == 0
+        assert json.loads(res_retry.output)["dry_run"] is True
+
+    def test_history_and_saucenao(self, monkeypatch, state_dir):
+        _fake_run(
+            monkeypatch,
+            stdout=json.dumps({"items": [{"bvid": "BV1xx", "title": "demo", "progress": 10, "duration": 20}]}),
+        )
+        res_hist = self._runner().invoke(bilic_cli.cli, ["--json", "history", "--count", "5"])
+        assert res_hist.exit_code == 0
+        assert json.loads(res_hist.output)["data"]["items"][0]["bvid"] == "BV1xx"
+
+        _fake_run(
+            monkeypatch,
+            stdout=json.dumps({"results": [{"similarity": "95.2%", "index_name": "Pixiv", "title": "art", "urls": []}]}),
+        )
+        res_sauce = self._runner().invoke(bilic_cli.cli, ["--json", "saucenao", "https://example.com/a.jpg"])
+        assert res_sauce.exit_code == 0
+        assert json.loads(res_sauce.output)["data"]["results"][0]["index_name"] == "Pixiv"
+
+
+class TestNewP2Commands:
+    def _runner(self):
+        return CliRunner()
+
+    def test_feed_and_bangumi_info_execute_under_dry_run(self, monkeypatch, state_dir):
+        _fake_run(monkeypatch, stdout=json.dumps({"items": [{"bvid": "BV1xx", "title": "dyn"}], "offset": "10", "has_more": True}))
+        res_feed = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "feed", "--type", "video"])
+        assert res_feed.exit_code == 0
+        assert json.loads(res_feed.output)["data"]["items"][0]["bvid"] == "BV1xx"
+
+        _fake_run(monkeypatch, stdout=json.dumps({"season_id": 123, "title": "Anime", "episodes": [{"ep_id": 456}]}))
+        res_bg = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "bangumi", "ep456", "--info"])
+        assert res_bg.exit_code == 0
+        assert json.loads(res_bg.output)["data"]["season_id"] == 123
+
+    def test_toview_list_and_mutating_dry_run(self, monkeypatch, state_dir):
+        _fake_run(monkeypatch, stdout=json.dumps({"items": [{"aid": 1, "bvid": "BV1aa"}]}))
+        res_list = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "toview", "list"])
+        assert res_list.exit_code == 0
+        assert json.loads(res_list.output)["data"]["items"][0]["bvid"] == "BV1aa"
+
+        monkeypatch.setattr(
+            bilic_backend.subprocess,
+            "run",
+            lambda *a, **kw: pytest.fail("toview add must not execute under --dry-run"),
+        )
+        res_add = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "toview", "add", "BV1aa"])
+        assert res_add.exit_code == 0
+        assert json.loads(res_add.output)["dry_run"] is True
+
+    def test_interact_and_checkin_share_blocked_by_dry_run(self, monkeypatch, state_dir):
+        monkeypatch.setattr(bilic_backend, "find_bilic", lambda env=None: "/usr/bin/bilic")
+        monkeypatch.setattr(
+            bilic_backend.subprocess,
+            "run",
+            lambda *a, **kw: pytest.fail("mutating interact command must not execute under --dry-run"),
+        )
+        for argv in (
+            ["--dry-run", "--json", "like", "BV1xx"],
+            ["--dry-run", "--json", "coin", "BV1xx", "--num", "2"],
+            ["--dry-run", "--json", "triple", "BV1xx"],
+            ["--dry-run", "--json", "checkin", "--share", "BV1xx"],
+        ):
+            res = self._runner().invoke(bilic_cli.cli, argv)
+            assert res.exit_code == 0
+            assert json.loads(res.output)["dry_run"] is True
+
+        _fake_run(monkeypatch, stdout=json.dumps({"login": True, "watch": True, "coins": 0, "share": False}))
+        res_info = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "checkin"])
+        assert res_info.exit_code == 0
+        assert json.loads(res_info.output)["data"]["login"] is True

@@ -150,6 +150,37 @@ def _render_manga(data):
         click.echo(f"  already_checked_in: {already}")
 
 
+def _render_history(data):
+    items = data.get("items", [])
+    rows = [
+        [
+            item.get("bvid"),
+            item.get("title"),
+            item.get("author_name"),
+            f"{item.get('progress')}/{item.get('duration')} ({item.get('progress_percent')}%)",
+            item.get("viewed_at"),
+        ]
+        for item in items
+    ]
+    _table(["bvid", "title", "author", "progress", "watched"], rows)
+    click.echo(f"  {len(items)} item(s)")
+
+
+def _render_saucenao(data):
+    results = data.get("results", [])
+    rows = [
+        [
+            r.get("similarity"),
+            r.get("index_name"),
+            r.get("title"),
+            " ".join(r.get("urls") or []),
+        ]
+        for r in results
+    ]
+    _table(["similarity", "index", "title", "urls"], rows)
+    click.echo(f"  {len(results)} result(s)")
+
+
 def _render_doctor(data):
     click.echo(f"  doctor output lines: {len(data.get('output_lines', []))}")
     if data.get("output_empty"):
@@ -189,6 +220,8 @@ _RENDERERS = {
     "user": _render_user,
     "vc": _render_vc,
     "manga": _render_manga,
+    "history": _render_history,
+    "saucenao": _render_saucenao,
     "doctor": _render_doctor,
     "config": _render_config,
     "session show": _render_session,
@@ -373,11 +406,14 @@ def search_command(ctx, keyword, page, sort, bv, av, pic, local_json):
 @click.option("--end", type=int, default=None, help="Last page.")
 @click.option("--page", type=int, default=None, help="Download a single page.")
 @click.option("--qn", default=None, help="Quality: 240|360|480|720|720P60|1080|1080+|1080P60|4K|HDR.")
+@click.option("--format", "fmt", default=None, help="Stream format: dash|flv (default dash).")
 @click.option("--rename", default=None, help="Rename the downloaded file.")
+@click.option("--danmaku", is_flag=True, default=False, help="Download danmaku as .ass.")
+@click.option("--subtitle", is_flag=True, default=False, help="Download official CC subtitle as .srt.")
 @click.option("--list", "list_downloads", is_flag=True, default=False, help="List downloaded videos.")
 @click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
 @click.pass_context
-def down_command(ctx, video_id, start, end, page, qn, rename, list_downloads, local_json):
+def down_command(ctx, video_id, start, end, page, qn, fmt, rename, danmaku, subtitle, list_downloads, local_json):
     """Download a video by BV/av id (mutating; use --dry-run to inspect)."""
     effective_qn = session_mod.resolve_qn(qn, _session(ctx))
     _invoke(
@@ -389,7 +425,10 @@ def down_command(ctx, video_id, start, end, page, qn, rename, list_downloads, lo
             end=end,
             page=page,
             qn=effective_qn,
+            fmt=fmt,
             rename=rename,
+            danmaku=danmaku,
+            subtitle=subtitle,
             list_downloads=list_downloads,
             dry_run=_use_dry_run(ctx),
         ),
@@ -446,6 +485,185 @@ def vc_command(ctx, oid, page, pic, local_json):
 def manga_command(ctx, info, local_json):
     """Check in to bilibili manga (mutates the account unless --info is given)."""
     _invoke(ctx, "manga", lambda: cmd.manga(info=info, dry_run=_use_dry_run(ctx)), local_json)
+
+
+@cli.command("play")
+@click.argument("video_id")
+@click.option("--page", type=int, default=None, help="Page number (default 1).")
+@click.option("--qn", default=None, help="Quality: 240|360|480|720|720P60|1080|1080+|1080P60|4K|HDR.")
+@click.option("--player", default=None, help="Local player binary/command.")
+@click.option("--format", "fmt", default=None, help="Stream format: dash|flv.")
+@click.option("--danmaku", is_flag=True, default=False, help="Load danmaku .ass subtitle in player.")
+@click.option("--subtitle", is_flag=True, default=False, help="Load official CC .srt subtitle in player.")
+@click.option("--no-launch", "no_launch", is_flag=True, default=False, help="Print stream URL(s) without launching player.")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def play_command(ctx, video_id, page, qn, player, fmt, danmaku, subtitle, no_launch, local_json):
+    """Resolve playable stream URL(s) or launch local player."""
+    effective_qn = session_mod.resolve_qn(qn, _session(ctx))
+    _invoke(
+        ctx,
+        "play",
+        lambda: cmd.play(
+            video_id,
+            page=page,
+            qn=effective_qn,
+            player=player,
+            fmt=fmt,
+            danmaku=danmaku,
+            subtitle=subtitle,
+            no_launch=no_launch,
+            dry_run=_use_dry_run(ctx),
+        ),
+        local_json,
+        defaults={"qn": effective_qn},
+    )
+
+
+@cli.command("tasks")
+@click.argument("task_id", required=False, default=None)
+@click.option("--retry", is_flag=True, default=False, help="Retry failed segments in the task.")
+@click.option("--cancel", is_flag=True, default=False, help="Request cancellation of a running task.")
+@click.option("--remove", is_flag=True, default=False, help="Remove the task record (keeps files).")
+@click.option("--yes", is_flag=True, default=False, help="Skip confirmation when removing.")
+@click.option("--workers", type=int, default=None, help="Concurrent workers on --retry.")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def tasks_command(ctx, task_id, retry, cancel, remove, yes, workers, local_json):
+    """List, inspect, retry, cancel, or remove download tasks."""
+    _invoke(
+        ctx,
+        "tasks",
+        lambda: cmd.tasks(
+            task_id=task_id,
+            retry=retry,
+            cancel=cancel,
+            remove=remove,
+            yes=yes,
+            workers=workers,
+            dry_run=_use_dry_run(ctx),
+        ),
+        local_json,
+    )
+
+
+@cli.command("history")
+@click.option("--page", type=int, default=None, help="Page number (default 1).")
+@click.option("--count", type=int, default=None, help="Items per page (default 20).")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def history_command(ctx, page, count, local_json):
+    """Show watch history records."""
+    _invoke(ctx, "history", lambda: cmd.history(page=page, count=count, dry_run=_use_dry_run(ctx)), local_json)
+
+
+@cli.command("saucenao")
+@click.argument("target")
+@click.option("--db", type=int, default=None, help="SauceNAO database id (default 999).")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def saucenao_command(ctx, target, db, local_json):
+    """Reverse image search via SauceNAO (URL or local file path)."""
+    _invoke(ctx, "saucenao", lambda: cmd.saucenao(target, db=db, dry_run=_use_dry_run(ctx)), local_json)
+
+
+@cli.command("feed")
+@click.option("--type", "feed_type", default=None, help="video|all|pgc|article.")
+@click.option("--page", type=int, default=None, help="Page number.")
+@click.option("--offset", default=None, help="Pagination offset cursor.")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def feed_command(ctx, feed_type, page, offset, local_json):
+    """Show dynamic feed of followed uploaders."""
+    _invoke(ctx, "feed", lambda: cmd.feed(feed_type=feed_type, page=page, offset=offset, dry_run=_use_dry_run(ctx)), local_json)
+
+
+@cli.command("toview")
+@click.argument("action", default="list")
+@click.argument("target", required=False, default=None)
+@click.option("--viewed", is_flag=True, default=False, help="Remove all viewed entries on del.")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def toview_command(ctx, action, target, viewed, local_json):
+    """List or manage watch-later (toview) entries."""
+    _invoke(
+        ctx,
+        "toview",
+        lambda: cmd.toview(action=action, target=target, viewed=viewed, dry_run=_use_dry_run(ctx)),
+        local_json,
+    )
+
+
+@cli.command("bangumi")
+@click.argument("bangumi_id")
+@click.option("--info", is_flag=True, default=False, help="List season & episode info only.")
+@click.option("--page", type=int, default=None, help="Episode index.")
+@click.option("--qn", default=None, help="Quality.")
+@click.option("--format", "fmt", default=None, help="Stream format: dash|flv.")
+@click.option("--player", default=None, help="Local player binary/command.")
+@click.option("--danmaku", is_flag=True, default=False, help="Load danmaku.")
+@click.option("--subtitle", is_flag=True, default=False, help="Load CC subtitle.")
+@click.option("--no-launch", "no_launch", is_flag=True, default=False, help="Print stream URL(s) without launching.")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def bangumi_command(ctx, bangumi_id, info, page, qn, fmt, player, danmaku, subtitle, no_launch, local_json):
+    """Inspect or play a bangumi season/episode (epXXX / ssXXX)."""
+    _invoke(
+        ctx,
+        "bangumi",
+        lambda: cmd.bangumi(
+            bangumi_id,
+            info=info,
+            page=page,
+            qn=qn,
+            fmt=fmt,
+            player=player,
+            danmaku=danmaku,
+            subtitle=subtitle,
+            no_launch=no_launch,
+            dry_run=_use_dry_run(ctx),
+        ),
+        local_json,
+    )
+
+
+@cli.command("like")
+@click.argument("bvid")
+@click.option("--undo", is_flag=True, default=False, help="Unlike instead of like.")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def like_command(ctx, bvid, undo, local_json):
+    """Like (or unlike) a video (mutating)."""
+    _invoke(ctx, "like", lambda: cmd.like(bvid, undo=undo, dry_run=_use_dry_run(ctx)), local_json)
+
+
+@cli.command("coin")
+@click.argument("bvid")
+@click.option("--num", type=int, default=1, help="Number of coins (1 or 2).")
+@click.option("--like", "select_like", is_flag=True, default=False, help="Also like the video.")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def coin_command(ctx, bvid, num, select_like, local_json):
+    """Give 1 or 2 coins to a video (mutating)."""
+    _invoke(ctx, "coin", lambda: cmd.coin(bvid, num=num, select_like=select_like, dry_run=_use_dry_run(ctx)), local_json)
+
+
+@cli.command("triple")
+@click.argument("bvid")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def triple_command(ctx, bvid, local_json):
+    """Like + coin + favourite a video (mutating)."""
+    _invoke(ctx, "triple", lambda: cmd.triple(bvid, dry_run=_use_dry_run(ctx)), local_json)
+
+
+@cli.command("checkin")
+@click.option("--share", default=None, help="Report daily share for this BV id (mutating).")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def checkin_command(ctx, share, local_json):
+    """Show daily main-site experience tasks or report daily share."""
+    _invoke(ctx, "checkin", lambda: cmd.checkin(share=share, dry_run=_use_dry_run(ctx)), local_json)
 
 
 # ── Session group ────────────────────────────────────────────────────────
@@ -512,9 +730,13 @@ _REPL_HELP = {
     "login": "Log in with a QR code (blocking)",
     "user": "Show the logged-in account profile",
     "search <kw>": "Search bilibili videos",
+    "play <id>": "Resolve or launch local player (use --no-launch for read-only)",
     "down <id>": "Download a video (mutating)",
+    "tasks [id]": "List / inspect / retry / cancel / remove download tasks",
     "fav": "Favourite folders / media",
+    "history": "Show watch history",
     "vc <oid>": "Video comments",
+    "saucenao <target>": "Reverse image search",
     "manga": "Manga check-in (mutating without --info)",
     "session show": "Show harness session state",
     "session reset": "Reset harness session state",

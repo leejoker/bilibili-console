@@ -16,6 +16,8 @@ from ..utils import bilic_backend
 from . import config_view as config_view_mod
 from . import parsers
 
+import json
+
 DRY_RUN_NOTE = "dry-run: bilic was not invoked and no session state was written"
 
 
@@ -146,7 +148,10 @@ def down(
     end=None,
     page=None,
     qn=None,
+    fmt=None,
     rename=None,
+    danmaku=False,
+    subtitle=False,
     list_downloads=False,
     dry_run=False,
 ):
@@ -160,8 +165,14 @@ def down(
         args += ["--page", str(page)]
     if qn is not None:
         args += ["--qn", str(qn)]
+    if fmt is not None:
+        args += ["--format", str(fmt)]
     if rename:
         args += ["--rename", str(rename)]
+    if danmaku:
+        args.append("--danmaku")
+    if subtitle:
+        args.append("--subtitle")
     if list_downloads:
         args.append("--list")
     return _execute(
@@ -219,6 +230,171 @@ def manga(info=False, dry_run=False):
         mutating=not info,
         dry_run=dry_run,
     )
+
+
+def _parse_json_output(text):
+    text = (text or "").strip()
+    if not text:
+        return {}
+    return json.loads(text)
+
+
+def play(
+    video_id,
+    page=None,
+    qn=None,
+    player=None,
+    fmt=None,
+    danmaku=False,
+    subtitle=False,
+    no_launch=False,
+    dry_run=False,
+):
+    """Resolve playable stream URL(s) and optionally launch a local player."""
+    args = ["play", str(video_id), "--json"]
+    if page is not None:
+        args += ["--page", str(page)]
+    if qn is not None:
+        args += ["--qn", str(qn)]
+    if player:
+        args += ["--player", str(player)]
+    if fmt:
+        args += ["--format", str(fmt)]
+    if danmaku:
+        args.append("--danmaku")
+    if subtitle:
+        args.append("--subtitle")
+    if no_launch:
+        args.append("--no-launch")
+    return _execute(
+        "play",
+        args,
+        parser=_parse_json_output,
+        timeout=120,
+        mutating=not no_launch,
+        dry_run=dry_run,
+    )
+
+
+def tasks(task_id=None, retry=False, cancel=False, remove=False, yes=False, workers=None, dry_run=False):
+    """List, inspect, retry, cancel, or remove download tasks."""
+    args = ["tasks"]
+    if task_id is not None:
+        args.append(str(task_id))
+    if retry:
+        args.append("--retry")
+    if cancel:
+        args.append("--cancel")
+    if remove:
+        args.append("--remove")
+    if yes:
+        args.append("--yes")
+    if workers is not None:
+        args += ["--workers", str(workers)]
+    args.append("--json")
+    mutating = bool(retry or cancel or remove)
+    return _execute(
+        "tasks",
+        args,
+        parser=_parse_json_output,
+        timeout=1800 if retry else 120,
+        mutating=mutating,
+        dry_run=dry_run,
+    )
+
+
+def history(page=None, count=None, dry_run=False):
+    """Fetch watch history records."""
+    args = ["history", "--json"]
+    if page is not None:
+        args += ["--page", str(page)]
+    if count is not None:
+        args += ["--count", str(count)]
+    return _execute("history", args, parser=_parse_json_output, timeout=120, dry_run=dry_run)
+
+
+def saucenao(target, db=None, dry_run=False):
+    """Reverse image search via SauceNAO."""
+    args = ["saucenao", str(target), "--json"]
+    if db is not None:
+        args += ["--db", str(db)]
+    return _execute("saucenao", args, parser=_parse_json_output, timeout=120, dry_run=dry_run)
+
+
+def feed(feed_type=None, page=None, offset=None, dry_run=False):
+    """Fetch dynamic feed of followed uploaders."""
+    args = ["feed", "--json"]
+    if feed_type:
+        args += ["--type", str(feed_type)]
+    if page is not None:
+        args += ["--page", str(page)]
+    if offset:
+        args += ["--offset", str(offset)]
+    return _execute("feed", args, parser=_parse_json_output, timeout=120, dry_run=dry_run)
+
+
+def toview(action="list", target=None, viewed=False, dry_run=False):
+    """List or manage watch-later (toview) entries."""
+    args = ["toview", str(action)]
+    if target is not None:
+        args.append(str(target))
+    if viewed:
+        args.append("--viewed")
+    args.append("--json")
+    mutating = action != "list"
+    return _execute("toview", args, parser=_parse_json_output, timeout=120, mutating=mutating, dry_run=dry_run)
+
+
+def bangumi(bangumi_id, info=False, page=None, qn=None, fmt=None, player=None, danmaku=False, subtitle=False, no_launch=False, dry_run=False):
+    """Inspect or play a bangumi season/episode (epXXX / ssXXX)."""
+    args = ["bangumi", str(bangumi_id), "--json"]
+    if info:
+        args.append("--info")
+    if page is not None:
+        args += ["--page", str(page)]
+    if qn is not None:
+        args += ["--qn", str(qn)]
+    if fmt:
+        args += ["--format", str(fmt)]
+    if player:
+        args += ["--player", str(player)]
+    if danmaku:
+        args.append("--danmaku")
+    if subtitle:
+        args.append("--subtitle")
+    if no_launch:
+        args.append("--no-launch")
+    mutating = not (info or no_launch)
+    return _execute("bangumi", args, parser=_parse_json_output, timeout=120, mutating=mutating, dry_run=dry_run)
+
+
+def like(bvid, undo=False, dry_run=False):
+    """Like (or unlike) a video."""
+    args = ["like", str(bvid), "--json"]
+    if undo:
+        args.append("--undo")
+    return _execute("like", args, parser=_parse_json_output, timeout=60, mutating=True, dry_run=dry_run)
+
+
+def coin(bvid, num=1, select_like=False, dry_run=False):
+    """Give 1 or 2 coins to a video."""
+    args = ["coin", str(bvid), "--num", str(num), "--json"]
+    if select_like:
+        args.append("--like")
+    return _execute("coin", args, parser=_parse_json_output, timeout=60, mutating=True, dry_run=dry_run)
+
+
+def triple(bvid, dry_run=False):
+    """Like + coin + favourite a video."""
+    return _execute("triple", ["triple", str(bvid), "--json"], parser=_parse_json_output, timeout=60, mutating=True, dry_run=dry_run)
+
+
+def checkin(share=None, dry_run=False):
+    """Show daily experience reward status or report daily share."""
+    args = ["checkin", "--json"]
+    if share:
+        args += ["--share", str(share)]
+    return _execute("checkin", args, parser=_parse_json_output, timeout=60, mutating=bool(share), dry_run=dry_run)
 
 
 def config():
