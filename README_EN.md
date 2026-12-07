@@ -249,6 +249,15 @@ bilic saucenao ./cover.jpg --db 999
 
 ## Release Notes
 
+### 0.0.5
+- Added WBI request signing with TTL key cache (`wbi`) for search and playurl endpoints
+- Added DASH separated video/audio stream support (up to 4K / HDR), `ffmpeg` auto-muxing, expired URL refresh, and Akamai CDN fallback
+- Added danmaku XML-to-`.ass` and official CC subtitle-to-`.srt` support (`--danmaku` / `--subtitle` for `play` and `down`)
+- Added dynamic feed (`feed`), watch-later management (`toview`), and Bangumi `ep`/`ss` support (`bangumi`, `play`)
+- Added video interactions (`like`, `coin`, `triple`) and daily main-site experience tasks (`checkin`)
+- Added `config set/unset/init`, environment proxy fallback, and native `--json` output across core commands
+- Synced `agent-harness` with all CLI commands and added RSpec unit tests, RuboCop config, and GitHub Actions CI
+
 ### 0.0.4
 - Added `doctor` environment diagnostics
 - Added `aria2c` download support and custom filename prefix (`--rename`)
