@@ -249,6 +249,15 @@ bilic saucenao ./cover.jpg --db 999
 
 ## 更新日志
 
+### 0.0.5
+- 新增 WBI 接口签名机制与缓存（`wbi`），搜索与播放流切换至 WBI 接口
+- 新增 DASH 音视频分离流支持，解锁 1080P+ / 4K / HDR 播放与 `ffmpeg` 自动混流下载，支持过期链接刷新与 Akamai CDN 节点避让
+- 新增弹幕 XML 转 `.ass` 与官方 CC 字幕转 `.srt` 支持（`play` / `down` 支持 `--danmaku`、`--subtitle`）
+- 新增关注 UP 主动态（`feed`）、稍后再看管理（`toview`）、番剧/剧集支持（`bangumi` / `ep` / `ss`）
+- 新增视频点赞（`like`）、投币（`coin`）、一键三连（`triple`）与主站每日经验任务（`checkin`）
+- 新增 `config set/unset/init`、环境变量代理回退及核心命令原生 `--json` 输出
+- 对齐 `agent-harness` 全量命令，补充 RSpec 离线单测、RuboCop 规范与 GitHub Actions CI
+
 ### 0.0.4
 - 新增 `doctor` 环境诊断命令
 - 支持 `aria2c` 下载与下载文件重命名

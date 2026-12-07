@@ -1,7 +1,7 @@
 PATH
   remote: .
   specs:
-    bilibili_console (0.0.4)
+    bilibili_console (0.0.5)
       logger (~> 1.7)
       nokogiri (~> 1.19.7)
       rqrcode (~> 3.2.0)
