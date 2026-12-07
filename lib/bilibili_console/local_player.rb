@@ -192,7 +192,7 @@ module Bilibili
 
       return play_via_relay(player, url, title) if browser_launcher?(player)
 
-      ok = system(*launch_args(player, url, audio_url, sub_files))
+      ok = system(player_env, *launch_args(player, url, audio_url, sub_files))
       raise "播放器启动失败：#{player}（退出码: #{$?&.exitstatus || 'unknown'}）" unless ok
     end
 
@@ -203,6 +203,15 @@ module Bilibili
     end
 
     private
+
+    def player_env
+      return {} if @proxy.nil? || @proxy.empty? || @proxy[:url].to_s.empty?
+
+      scheme = @proxy[:type].to_s.downcase
+      scheme = 'http' if scheme.empty? || scheme == 'https'
+      proxy_url = "#{scheme}://#{@proxy[:url]}:#{@proxy[:port]}"
+      { 'http_proxy' => proxy_url, 'https_proxy' => proxy_url }
+    end
 
     def browser_launcher?(player)
       base = File.basename(player.to_s).downcase
