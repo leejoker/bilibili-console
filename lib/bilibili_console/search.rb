@@ -37,11 +37,10 @@ module Bilibili
   # bilibili search interfaces
   class Search < BilibiliBase
     def search(options)
-      sort_type = options[:sort]
-      url = "#{Api::Search::TYPE}?search_type=video&keyword=#{CGI.escape(options[:keyword])}"
-      url += "&page=#{options[:page]}" unless options[:page].nil?
-      url += "&order=#{sort_type}" unless sort_type.nil?
-      data = Bilibili::SearchData.new(get_jsona(url))
+      params = { search_type: 'video', keyword: options[:keyword].to_s }
+      params[:page] = options[:page] unless options[:page].nil?
+      params[:order] = options[:sort] unless options[:sort].nil?
+      data = Bilibili::SearchData.new(get_jsona_wbi(Api::Search::WBI_TYPE, params))
       bv_filter(data, options)
       av_filter(data, options)
       cover_save(data, options)

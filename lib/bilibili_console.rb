@@ -2,16 +2,22 @@
 
 require_relative 'bilibili_console/base/base'
 require_relative 'bilibili_console/base/record_base'
+require_relative 'bilibili_console/bangumi'
+require_relative 'bilibili_console/danmaku'
 require_relative 'bilibili_console/download_task'
 require_relative 'bilibili_console/fav'
+require_relative 'bilibili_console/feed'
 require_relative 'bilibili_console/history'
 require_relative 'bilibili_console/http/http'
+require_relative 'bilibili_console/interact'
 require_relative 'bilibili_console/util/doctor_utils'
 require_relative 'bilibili_console/local_player'
 require_relative 'bilibili_console/login'
 require_relative 'bilibili_console/manga'
 require_relative 'bilibili_console/saucenao'
 require_relative 'bilibili_console/search'
+require_relative 'bilibili_console/subtitle'
+require_relative 'bilibili_console/toview'
 require_relative 'bilibili_console/video'
 require_relative 'bilibili_console/video_comment'
 
@@ -100,15 +106,72 @@ module Bilibili
       Bilibili::History.new.list(options)
     end
 
+    # DASH needs a player that can load a separate audio track (mpv/vlc);
+    # other players / browsers get the single-file flv stream instead
     def play(id, options)
-      info = Bilibili::Video.new.play_url(id, options)
-      return nil if info.nil?
-      return info if options[:no_launch]
-
       player_cmd = options[:player].to_s.strip
       player_cmd = config.options[:player] if player_cmd.empty?
-      Bilibili::LocalPlayer.new(player_cmd, proxy: proxy).play(info[:url], title: info[:title])
+      player = Bilibili::LocalPlayer.new(player_cmd, proxy: proxy)
+      format = options[:format]
+      format ||= 'flv' if !options[:no_launch] && player.command && !player.dash_capable?
+
+      info = if Bilibili::Bangumi.parse_id(id)
+               Bilibili::Bangumi.new.play_url(id, options.merge(format: format))
+             else
+               Bilibili::Video.new.play_url(id, options.merge(format: format))
+             end
+      return nil if info.nil?
+
+      sub_files = prepare_sub_files(id, info, options)
+      info[:sub_files] = sub_files unless sub_files.empty?
+      return info if options[:no_launch]
+
+      player.play(info[:url], title: info[:title], audio_url: info[:audio_url], sub_files: sub_files)
       info
+    end
+
+    def feed(options = {})
+      Bilibili::Feed.new.list(options)
+    end
+
+    def toview_list
+      Bilibili::Toview.new.list
+    end
+
+    def toview_add(id)
+      Bilibili::Toview.new.add(id)
+    end
+
+    def toview_remove(aid: nil, viewed: false)
+      Bilibili::Toview.new.remove(aid: aid, viewed: viewed)
+    end
+
+    def toview_clear
+      Bilibili::Toview.new.clear
+    end
+
+    def bangumi_info(id)
+      Bilibili::Bangumi.new.season_info(id)
+    end
+
+    def like_video(bvid, undo: false)
+      Bilibili::Interact.new.like(bvid, undo: undo)
+    end
+
+    def coin_video(bvid, num: 1, select_like: false)
+      Bilibili::Interact.new.coin(bvid, num: num, select_like: select_like)
+    end
+
+    def triple_video(bvid)
+      Bilibili::Interact.new.triple(bvid)
+    end
+
+    def exp_reward
+      Bilibili::Interact.new.exp_reward
+    end
+
+    def share_video(bvid)
+      Bilibili::Interact.new.share(bvid)
     end
 
     def saucenao(target, options)
@@ -127,6 +190,24 @@ module Bilibili
 
     def config
       @config ||= Bilibili::Config.new
+    end
+
+    def prepare_sub_files(id, info, options)
+      files = []
+      tmp_dir = config.options[:tmp_dir].to_s
+      if options[:danmaku] && info[:cid].to_i.positive?
+        dest = File.join(tmp_dir, "#{id}_#{info[:cid]}.ass")
+        files << Bilibili::Danmaku.new.save(info[:cid], dest, title: info[:title].to_s)
+      end
+      if options[:subtitle] && info[:cid].to_i.positive?
+        dest = File.join(tmp_dir, "#{id}_#{info[:cid]}.srt")
+        saved = Bilibili::Subtitle.new.save_first(id, info[:cid], dest)
+        files << saved if saved
+      end
+      files
+    rescue StandardError => e
+      $log&.warn("加载弹幕/字幕失败: #{e.message}")
+      files
     end
 
     def proxy

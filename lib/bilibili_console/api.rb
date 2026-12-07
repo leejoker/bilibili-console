@@ -25,7 +25,34 @@ module Bilibili
     module Video
       PAGE_LIST = "#{API_HOST}/x/player/pagelist"
       PLAY_URL = "#{API_HOST}/x/player/playurl"
+      WBI_PLAY_URL = "#{API_HOST}/x/player/wbi/playurl"
+      PLAYER_V2 = "#{API_HOST}/x/player/wbi/v2"
+      DANMAKU_XML = "#{API_HOST}/x/v1/dm/list.so"
       VIDEO_INFO = "#{API_HOST}/x/web-interface/view"
+    end
+
+    module Bangumi
+      SEASON = "#{API_HOST}/pgc/view/web/season"
+      PLAY_URL = "#{API_HOST}/pgc/player/web/playurl"
+    end
+
+    module Feed
+      ALL = "#{API_HOST}/x/polymer/web-dynamic/v1/feed/all"
+    end
+
+    module Toview
+      LIST = "#{API_HOST}/x/v2/history/toview/web"
+      ADD = "#{API_HOST}/x/v2/history/toview/add"
+      DEL = "#{API_HOST}/x/v2/history/toview/del"
+      CLEAR = "#{API_HOST}/x/v2/history/toview/clear"
+    end
+
+    module Interact
+      LIKE = "#{API_HOST}/x/web-interface/archive/like"
+      COIN = "#{API_HOST}/x/web-interface/coin/add"
+      TRIPLE = "#{API_HOST}/x/web-interface/archive/like/triple"
+      SHARE = "#{API_HOST}/x/web-interface/share/add"
+      EXP_REWARD = "#{API_HOST}/x/member/web/exp/reward"
     end
 
     module Manga
@@ -35,6 +62,7 @@ module Bilibili
 
     module Search
       TYPE = "#{API_HOST}/x/web-interface/search/type"
+      WBI_TYPE = "#{API_HOST}/x/web-interface/wbi/search/type"
     end
 
     module History

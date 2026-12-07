@@ -159,6 +159,7 @@ module Bilibili
   # resolves and starts a local media player without going through the shell
   class LocalPlayer
     CANDIDATES = %w[mpv vlc ffplay xdg-open].freeze
+    DASH_PLAYERS = %w[mpv vlc].freeze
     BROWSER_LAUNCHERS = %w[xdg-open open google-chrome chromium chromium-browser firefox x-www-browser].freeze
     # B 站 CDN 直链只认带 Referer + User-Agent 的请求，缺少其一都会 403
     REFERER = 'https://www.bilibili.com/'
@@ -180,18 +181,25 @@ module Bilibili
       nil
     end
 
-    def play(url, title: nil)
+    def play(url, title: nil, audio_url: nil, sub_files: [])
       player = command
       if player.nil?
         raise '未找到本地播放器：请安装 mpv/vlc/ffplay，或在 ~/.bc/bilic.conf 里配置 "player"，' \
               '也可以用 bilic play <bvid> --no-launch 拿到直链自行播放'
       end
       raise '播放地址为空，无法播放' if url.to_s.empty?
+      raise "播放器 #{File.basename(player)} 不支持外挂 DASH 音轨，请改用 mpv/vlc，或加 --format flv" if !audio_url.to_s.empty? && !dash_capable?(player)
 
       return play_via_relay(player, url, title) if browser_launcher?(player)
 
-      ok = system(*launch_args(player, url))
+      ok = system(*launch_args(player, url, audio_url, sub_files))
       raise "播放器启动失败：#{player}（退出码: #{$?&.exitstatus || 'unknown'}）" unless ok
+    end
+
+    # only mpv / vlc can load a separate DASH audio track next to the video
+    def dash_capable?(player = command)
+      name = File.basename(player.to_s).downcase
+      DASH_PLAYERS.any? { |prefix| name.start_with?(prefix) }
     end
 
     private
@@ -215,12 +223,20 @@ module Bilibili
     end
 
     # mpv / vlc / ffplay 支持自定义请求头，其它播放器只能裸地址
-    def launch_args(player, url)
+    def launch_args(player, url, audio_url = nil, sub_files = [])
       name = File.basename(player.to_s).downcase
+      audio = audio_url.to_s
+      subs = Array(sub_files).map(&:to_s).reject(&:empty?)
       if name.start_with?('mpv')
-        [player, url, "--user-agent=#{USER_AGENT}", "--http-header-fields=Referer: #{REFERER}"]
+        args = [player, url, "--user-agent=#{USER_AGENT}", "--http-header-fields=Referer: #{REFERER}"]
+        args << "--audio-file=#{audio}" unless audio.empty?
+        subs.each { |sub| args << "--sub-file=#{sub}" }
+        args
       elsif name.start_with?('vlc')
-        [player, url, "--http-referrer=#{REFERER}", "--http-user-agent=#{USER_AGENT}"]
+        args = [player, url, "--http-referrer=#{REFERER}", "--http-user-agent=#{USER_AGENT}"]
+        args << "--input-slave=#{audio}" unless audio.empty?
+        subs.each { |sub| args << "--sub-file=#{sub}" }
+        args
       elsif name.start_with?('ffplay')
         [player, '-headers', "Referer: #{REFERER}\r\nUser-Agent: #{USER_AGENT}\r\n", url]
       else

@@ -25,6 +25,14 @@ module Bilibili
 
         "avid=#{BilibiliUtils.get_av_code(id)}" if id.to_s.include?('av')
       end
+
+      # playurl-style id params as a hash (bvid / avid)
+      def id_params(id)
+        return { bvid: id.to_s } if id.to_s.include?('BV')
+        return { avid: BilibiliUtils.get_av_code(id) } if id.to_s.include?('av')
+
+        {}
+      end
     end
   end
 end

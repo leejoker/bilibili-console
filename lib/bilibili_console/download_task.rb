@@ -14,8 +14,9 @@ module Bilibili
   # one download task with its segments
   class DownloadTask
     OPEN_STATUSES = %w[pending running paused failed canceling].freeze
+    DASH_KINDS = %w[video audio].freeze
 
-    attr_reader :id, :bvid, :title, :qn, :dir, :segments, :created_at
+    attr_reader :id, :bvid, :title, :qn, :dir, :format, :segments, :created_at
     attr_accessor :status, :error, :updated_at
 
     def initialize(attrs = {})
@@ -24,6 +25,8 @@ module Bilibili
       @title = attrs[:title].to_s
       @qn = attrs[:qn].to_s
       @dir = attrs[:dir].to_s
+      # '' for tasks persisted before DASH support (all flv)
+      @format = attrs[:format].to_s
       @status = (attrs[:status].to_s.empty? ? 'pending' : attrs[:status].to_s)
       @error = attrs[:error].to_s
       @created_at = attrs[:created_at] || Time.now.to_i
@@ -37,6 +40,11 @@ module Bilibili
         url: segment[:url].to_s,
         prefix: segment[:prefix].to_s,
         order: segment[:order].to_s,
+        # video / audio (DASH tracks) or flv; '' on legacy tasks
+        kind: segment[:kind].to_s,
+        cid: segment[:cid],
+        page: segment[:page],
+        index: segment[:index],
         status: (segment[:status].to_s.empty? ? 'pending' : segment[:status].to_s),
         attempts: segment[:attempts].to_i,
         file_path: segment[:file_path].to_s,
@@ -76,9 +84,17 @@ module Bilibili
 
     def to_h
       {
-        id: @id, bvid: @bvid, title: @title, qn: @qn, dir: @dir, status: @status,
+        id: @id, bvid: @bvid, title: @title, qn: @qn, dir: @dir, format: @format, status: @status,
         error: @error, created_at: @created_at, updated_at: @updated_at, segments: @segments
       }
+    end
+
+    # merged output files (one per prefix group)
+    def outputs
+      @segments.group_by { |segment| segment[:prefix] }.map do |prefix, segments|
+        ext = segments.any? { |segment| DASH_KINDS.include?(segment[:kind]) } ? 'mp4' : 'flv'
+        File.join(@dir, "#{prefix}.#{ext}")
+      end
     end
   end
 
@@ -275,6 +291,11 @@ module Bilibili
       @task.segments.group_by { |segment| segment[:prefix] }.each do |prefix, segments|
         next unless segments.all? { |segment| segment[:status] == 'done' }
 
+        if segments.any? { |segment| DownloadTask::DASH_KINDS.include?(segment[:kind]) }
+          mux_dash_group(prefix, segments)
+          next
+        end
+
         dest = File.join(@task.dir, "#{prefix}.flv")
         next if File.exist?(dest) && File.size(dest).positive?
 
@@ -285,6 +306,28 @@ module Bilibili
       @task.error = e.message
       $log&.error("merge failed: #{e.message}")
       raise
+    end
+
+    # DASH: one video track + (usually) one audio track -> <prefix>.mp4
+    def mux_dash_group(prefix, segments)
+      dest = File.join(@task.dir, "#{prefix}.mp4")
+      return if File.exist?(dest) && File.size(dest).positive?
+
+      video = segments.find { |segment| segment[:kind] == 'video' }&.dig(:file_path).to_s
+      audio = segments.find { |segment| segment[:kind] == 'audio' }&.dig(:file_path).to_s
+      raise "缺少视频轨文件：#{prefix}" unless File.exist?(video)
+
+      ffmpeg = path_lookup('ffmpeg')
+      raise '未安装 ffmpeg，无法合并 DASH 音视频轨；安装后执行 bilic tasks <task-id> --retry' if ffmpeg.nil?
+
+      args = [ffmpeg, '-y', '-loglevel', 'error', '-i', video]
+      args += ['-i', audio] if File.exist?(audio)
+      args += ['-c', 'copy', dest]
+      ok = system(*args)
+      raise 'ffmpeg 合并音视频失败' unless ok && File.exist?(dest) && File.size(dest).positive?
+
+      [video, audio].each { |file| FileUtils.rm_f(file) }
+      puts "已合并 #{dest}"
     end
 
     def merge_files(files, dest)
