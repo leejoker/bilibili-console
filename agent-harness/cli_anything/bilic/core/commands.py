@@ -201,11 +201,13 @@ def fav(search=None, favorite=None, page_size=None, page_num=None, all_fav=False
     return _execute("fav", args, parser=parsers.parse_fav, timeout=300, dry_run=dry_run)
 
 
-def vc(oid, page=None, pic=False, dry_run=False):
+def vc(oid, page=None, root=None, pic=False, dry_run=False):
     """Video comments (or download the pictures inside them)."""
     args = ["vc", str(oid)]
     if page is not None:
         args += ["--page", str(page)]
+    if root is not None:
+        args += ["--root", str(root)]
     if pic:
         args.append("--pic")
     return _execute(
@@ -216,6 +218,18 @@ def vc(oid, page=None, pic=False, dry_run=False):
         mutating=bool(pic),
         dry_run=dry_run,
     )
+
+
+def comment(action, target, content, root=None, parent=None, undo=False, dry_run=False):
+    """Add, reply to, like, or delete a video comment (mutating)."""
+    args = ["comment", str(action), str(target), str(content), "--json"]
+    if root is not None:
+        args += ["--root", str(root)]
+    if parent is not None:
+        args += ["--parent", str(parent)]
+    if undo:
+        args.append("--undo")
+    return _execute("comment", args, parser=_parse_json_output, timeout=60, mutating=True, dry_run=dry_run)
 
 
 def manga(info=False, dry_run=False):

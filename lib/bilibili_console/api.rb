@@ -71,6 +71,10 @@ module Bilibili
 
     module Comment
       COMMENT_LAZY = "#{API_HOST}/x/v2/reply/main"
+      COMMENT_REPLY = "#{API_HOST}/x/v2/reply/reply"
+      COMMENT_ADD = "#{API_HOST}/x/v2/reply/add"
+      COMMENT_DEL = "#{API_HOST}/x/v2/reply/del"
+      COMMENT_ACTION = "#{API_HOST}/x/v2/reply/action"
     end
   end
 end

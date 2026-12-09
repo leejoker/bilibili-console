@@ -7,6 +7,10 @@
 
 require 'fileutils'
 require_relative 'api'
+require_relative 'base/base'
+require_relative 'base/record_base'
+require_relative 'constants/comment_type'
+require_relative 'util/bilibili_utils'
 
 # bilibili video comments
 module Bilibili
@@ -41,6 +45,19 @@ module Bilibili
         pictures: json[:pictures]
       }
     end
+
+    def to_h
+      {
+        rpid: @rpid,
+        oid: @oid,
+        type: @type,
+        mid: @mid,
+        root: @root,
+        ctime: @ctime,
+        member: @member,
+        content: @content
+      }
+    end
   end
 
   # comment response data
@@ -52,8 +69,7 @@ module Bilibili
       data = []
       if !json.nil? && !json.empty?
         json.each do |hot|
-          comment = CommentReply.new(hot)
-          data << comment if comment.root.zero?
+          data << CommentReply.new(hot)
         end
       end
       @hots = data
@@ -63,8 +79,7 @@ module Bilibili
       data = []
       if !json.nil? && !json.empty?
         json.each do |reply|
-          comment = CommentReply.new(reply)
-          data << comment if comment.root.zero?
+          data << CommentReply.new(reply)
         end
       end
       @replies = data
@@ -73,50 +88,121 @@ module Bilibili
 
   # comment class
   class Comment < BilibiliBase
-    # get comment list
+    # get comment list (main list or sub-replies when :root is given)
     def comment_list(options)
-      nil if options.nil?
+      return nil if options.nil?
 
-      type = options[:type]
-      oid = options[:oid]
-      mode = options[:mode].nil? ? nil : options[:mode]
-      page = options[:page].nil? ? nil : options[:page]
-      size = options[:size].nil? ? nil : options[:size]
-
-      url = "#{Api::Comment::COMMENT_LAZY}?#{get_comment_list_param(type, oid, mode, page, size)}"
+      type = options[:type] || Constants::COMMENT_TYPE[:video]
+      oid = resolve_oid(options[:oid], type: type)
+      url = if options[:root]
+              "#{Api::Comment::COMMENT_REPLY}?#{get_sub_reply_param(type, oid, options[:root], options[:page], options[:size])}"
+            else
+              "#{Api::Comment::COMMENT_LAZY}?#{get_comment_list_param(type, oid, options[:mode], options[:page], options[:size])}"
+            end
 
       data = get_jsona(url)
       return nil if data.nil?
 
       comment_page = CommentPage.new(data)
-
       if options[:pic]
-        comment_data = []
-        comment_data += comment_page.hots unless comment_page.hots.nil? || comment_page.hots.empty?
-        comment_data += comment_page.replies unless comment_page.replies.nil? || comment_page.replies.empty?
-
-        unless comment_data.empty?
-          comment_data.each do |c|
-            next if c.content[:pictures].nil?
-
-            c.content[:pictures].each do |pic|
-              url = pic[:img_src]
-              $log.debug("oid: #{oid}, url: #{url}")
-              comment_pic_save(oid, url)
-            end
-          end
-        end
+        download_comment_pics(oid, comment_page)
       else
         comment_page
       end
     end
 
+    def add(id, message, root: nil, parent: nil, type: Constants::COMMENT_TYPE[:video])
+      text = message.to_s.strip
+      raise ArgumentError, '评论内容不能为空' if text.empty?
+
+      oid = resolve_oid(id, type: type)
+      params = {
+        type: type,
+        oid: oid,
+        message: text,
+        plat: 1,
+        csrf: csrf_token
+      }
+      params[:root] = root.to_s unless root.nil? || root.to_s.empty?
+      params[:parent] = parent.to_s unless parent.nil? || parent.to_s.empty?
+      params[:parent] ||= params[:root] if params[:root]
+      post_form_jsona(Api::Comment::COMMENT_ADD, {}, params)
+    end
+
+    def like(id, rpid, undo: false, type: Constants::COMMENT_TYPE[:video])
+      raise ArgumentError, '缺少评论 rpid' if rpid.to_s.strip.empty?
+
+      oid = resolve_oid(id, type: type)
+      params = {
+        type: type,
+        oid: oid,
+        rpid: rpid.to_s,
+        action: undo ? 0 : 1,
+        csrf: csrf_token
+      }
+      post_form_jsona(Api::Comment::COMMENT_ACTION, {}, params)
+    end
+
+    def delete(id, rpid, type: Constants::COMMENT_TYPE[:video])
+      raise ArgumentError, '缺少评论 rpid' if rpid.to_s.strip.empty?
+
+      oid = resolve_oid(id, type: type)
+      params = {
+        type: type,
+        oid: oid,
+        rpid: rpid.to_s,
+        csrf: csrf_token
+      }
+      post_form_jsona(Api::Comment::COMMENT_DEL, {}, params)
+    end
+
+    def resolve_oid(id, type: Constants::COMMENT_TYPE[:video])
+      raw = id.to_s.strip
+      raise ArgumentError, '缺少目标 ID（BV / av / oid）' if raw.empty?
+      return raw if raw.match?(/\A\d+\z/)
+      return BilibiliUtils.get_av_code(raw) if raw.start_with?('av')
+
+      if raw.start_with?('BV') && type.to_i == Constants::COMMENT_TYPE[:video]
+        info = get_jsona("#{Api::Video::VIDEO_INFO}?bvid=#{raw}")
+        aid = info.is_a?(Hash) ? info[:aid] : nil
+        raise BiliHttp::ApiError, "无法解析视频 #{raw} 的 aid" if aid.nil?
+
+        return aid.to_s
+      end
+
+      raw
+    end
+
     private
+
+    def download_comment_pics(oid, comment_page)
+      comment_data = []
+      comment_data += comment_page.hots unless comment_page.hots.nil? || comment_page.hots.empty?
+      comment_data += comment_page.replies unless comment_page.replies.nil? || comment_page.replies.empty?
+
+      comment_data.each do |c|
+        next if c.content[:pictures].nil?
+
+        c.content[:pictures].each do |pic|
+          url = pic[:img_src]
+          $log.debug("oid: #{oid}, url: #{url}")
+          comment_pic_save(oid, url)
+        end
+      end
+    end
 
     def get_comment_list_param(type, oid, mode = 3, page = 0, size = 10)
       url = "type=#{type}&oid=#{oid}"
       url.concat("&mode=#{mode}") unless mode.nil?
       url.concat("&next=#{page}") unless page.nil?
+      url.concat("&ps=#{size}") unless size.nil?
+
+      url
+    end
+
+    def get_sub_reply_param(type, oid, root, page = 1, size = 10)
+      url = "type=#{type}&oid=#{oid}&root=#{root}"
+      url.concat("&pn=#{page || 1}")
       url.concat("&ps=#{size}") unless size.nil?
 
       url
