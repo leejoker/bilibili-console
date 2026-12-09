@@ -92,6 +92,18 @@ module Bilibili
       comment.comment_list(options)
     end
 
+    def add_comment(id, message, root: nil, parent: nil)
+      Bilibili::Comment.new.add(id, message, root: root, parent: parent)
+    end
+
+    def like_comment(id, rpid, undo: false)
+      Bilibili::Comment.new.like(id, rpid, undo: undo)
+    end
+
+    def delete_comment(id, rpid)
+      Bilibili::Comment.new.delete(id, rpid)
+    end
+
     def doctor(options = {})
       base = BilibiliBase.new
       if options[:install]

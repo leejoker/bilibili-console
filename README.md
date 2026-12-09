@@ -120,7 +120,8 @@ pip install -e agent-harness
 | `bilic toview [list\|add\|del\|clear]` | 查看或管理稍后再看列表（`--viewed`, `--json`） |
 | `bilic fav` | 查看收藏夹列表，或使用 `-s/--search` 在收藏夹内检索视频 |
 | `bilic history` | 查看观看历史记录（`-p/--page`, `-c/--count`, `--json`） |
-| `bilic vc BVID` | 获取视频评论区内容（`-p/--page`, `--pic` 下载评论图片） |
+| `bilic vc BVID` | 获取视频评论区内容（`-p/--page`, `--root RPID` 查看楼中楼, `--pic` 下载评论图片, `--json`） |
+| `bilic comment [add\|like\|del]` | 发表、回复、点赞或删除视频评论（`--root`, `--parent`, `--undo`, `--json`） |
 | `bilic like BVID` | 视频点赞（`--undo` 取消点赞，支持 `--json`） |
 | `bilic coin BVID` | 视频投币（`-n/--num 1\|2`, `--like`, `--json`） |
 | `bilic triple BVID` | 一键三连（点赞 + 投币 + 收藏，支持 `--json`） |

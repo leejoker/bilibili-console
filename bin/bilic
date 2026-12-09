@@ -311,9 +311,11 @@ class BiliConsole < Thor
     end
   end
 
-  desc 'vc BVID', '获取视频评论'
+  desc 'vc BVID', '获取视频评论（主评论或指定 --root 楼中楼）'
   option :page, aliases: :p, desc: '页码（默认 1）'
+  option :root, desc: '查看指定根评论 rpid 下的楼中楼回复'
   option :pic, desc: '下载评论中的图片', type: :boolean
+  option :json, desc: '以 JSON 输出', type: :boolean
 
   def vc(keyword = nil)
     raise Thor::RequiredArgumentMissingError, '缺少 BV 号，例如 bilic vc BV1xx411c7mD' if keyword.nil?
@@ -323,11 +325,16 @@ class BiliConsole < Thor
     options_dup[:type] = Bilibili::Constants::COMMENT_TYPE[:video]
     data = BILI_CONSOLE.video_comments(options_dup)
     if options[:pic]
+      return puts(JSON.pretty_generate({ ok: true, action: 'pic', oid: keyword })) if options[:json]
+
       puts 'Pictures Downloaded'
     else
-      list = data.hots.nil? ? data.replies : data.hots
+      list = Array(data&.hots).empty? ? Array(data&.replies) : Array(data&.hots)
+      return puts(JSON.pretty_generate({ comments: list.map(&:to_h) })) if options[:json]
+
       list.each do |comment|
         puts <<~COMMENT
+          rpid:             #{comment.rpid}
           sender id:        #{comment.mid}
           sender name:      #{comment.member[:uname]}
           sender avatar:    #{comment.member[:avatar]}
@@ -341,6 +348,41 @@ class BiliConsole < Thor
         COMMENT
       end
     end
+  rescue ArgumentError => e
+    raise Thor::Error, e.message
+  end
+
+  desc 'comment [add BVID MESSAGE|like BVID RPID|del BVID RPID]', '发表、回复、点赞或删除视频评论'
+  option :root, desc: '回复的根评论 rpid（楼中楼时使用）'
+  option :parent, desc: '回复的父评论 rpid'
+  option :undo, desc: 'like 时取消点赞', type: :boolean
+  option :json, desc: '以 JSON 输出', type: :boolean
+
+  def comment(action = nil, target = nil, content = nil)
+    case action
+    when 'add'
+      raise Thor::Error, '用法：bilic comment add BVID "评论内容" [--root RPID] [--parent RPID]' if target.nil? || content.nil?
+
+      res = BILI_CONSOLE.add_comment(target, content, root: options[:root], parent: options[:parent])
+      rpid = res.is_a?(Hash) ? (res[:rpid] || res[:rpid_str]) : nil
+      emit_action_result({ ok: true, action: 'add', oid: target, rpid: rpid, detail: res },
+                         rpid ? "评论发送成功 (rpid: #{rpid})" : '评论发送成功')
+    when 'like'
+      raise Thor::Error, '用法：bilic comment like BVID RPID [--undo]' if target.nil? || content.nil?
+
+      BILI_CONSOLE.like_comment(target, content, undo: options[:undo])
+      msg = options[:undo] ? "已取消点赞评论: #{content}" : "已点赞评论: #{content}"
+      emit_action_result({ ok: true, action: options[:undo] ? 'unlike' : 'like', oid: target, rpid: content }, msg)
+    when 'del'
+      raise Thor::Error, '用法：bilic comment del BVID RPID' if target.nil? || content.nil?
+
+      BILI_CONSOLE.delete_comment(target, content)
+      emit_action_result({ ok: true, action: 'del', oid: target, rpid: content }, "已删除评论: #{content}")
+    else
+      raise Thor::Error, '用法：bilic comment [add BVID MESSAGE | like BVID RPID | del BVID RPID]'
+    end
+  rescue ArgumentError => e
+    raise Thor::Error, e.message
   end
 
   desc 'feed', '查看关注 UP 主动态'

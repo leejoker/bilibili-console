@@ -465,15 +465,35 @@ def fav_command(ctx, search, favorite, page_size, page_num, all_fav, local_json)
 @cli.command("vc")
 @click.argument("oid")
 @click.option("--page", type=int, default=None, help="Page number.")
+@click.option("--root", default=None, help="Root comment rpid to inspect sub-replies.")
 @click.option("--pic", is_flag=True, default=False, help="Download pictures inside the comments.")
 @click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
 @click.pass_context
-def vc_command(ctx, oid, page, pic, local_json):
+def vc_command(ctx, oid, page, root, pic, local_json):
     """Show video comments for a video id."""
     _invoke(
         ctx,
         "vc",
-        lambda: cmd.vc(oid, page=page, pic=pic, dry_run=_use_dry_run(ctx)),
+        lambda: cmd.vc(oid, page=page, root=root, pic=pic, dry_run=_use_dry_run(ctx)),
+        local_json,
+    )
+
+
+@cli.command("comment")
+@click.argument("action", type=click.Choice(["add", "like", "del"]))
+@click.argument("target")
+@click.argument("content")
+@click.option("--root", default=None, help="Root comment rpid (when replying).")
+@click.option("--parent", default=None, help="Parent comment rpid (when replying).")
+@click.option("--undo", is_flag=True, default=False, help="Unlike on `comment like`.")
+@click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
+@click.pass_context
+def comment_command(ctx, action, target, content, root, parent, undo, local_json):
+    """Add, reply to, like, or delete a video comment (mutating)."""
+    _invoke(
+        ctx,
+        "comment",
+        lambda: cmd.comment(action, target, content, root=root, parent=parent, undo=undo, dry_run=_use_dry_run(ctx)),
         local_json,
     )
 

@@ -703,3 +703,23 @@ class TestNewP2Commands:
         res_info = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "checkin"])
         assert res_info.exit_code == 0
         assert json.loads(res_info.output)["data"]["login"] is True
+
+    def test_vc_root_and_comment_mutations_dry_run(self, monkeypatch, state_dir):
+        seen = _fake_run(monkeypatch, stdout="sender id: 1\nsender name: u\ncontent: sub\n")
+        res_vc = self._runner().invoke(bilic_cli.cli, ["--dry-run", "--json", "vc", "BV1xx", "--root", "111"])
+        assert res_vc.exit_code == 0
+        assert "--root" in seen[0]["argv"]
+
+        monkeypatch.setattr(
+            bilic_backend.subprocess,
+            "run",
+            lambda *a, **kw: pytest.fail("comment mutations must not execute under --dry-run"),
+        )
+        for argv in (
+            ["--dry-run", "--json", "comment", "add", "BV1xx", "hello", "--root", "111"],
+            ["--dry-run", "--json", "comment", "like", "BV1xx", "111", "--undo"],
+            ["--dry-run", "--json", "comment", "del", "BV1xx", "111"],
+        ):
+            res = self._runner().invoke(bilic_cli.cli, argv)
+            assert res.exit_code == 0
+            assert json.loads(res.output)["dry_run"] is True

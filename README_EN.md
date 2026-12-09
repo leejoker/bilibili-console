@@ -120,7 +120,8 @@ Configuration is stored in `~/.bc/bilic.conf` (JSON) and merged with built-in de
 | `bilic toview [list\|add\|del\|clear]` | Manage watch-later list (`--viewed`, `--json`) |
 | `bilic fav` | List favorite folders or search within them (`-s/--search`, `-m/--fav`, `-a/--all`) |
 | `bilic history` | View watch history (`-p/--page`, `-c/--count`, `--json`) |
-| `bilic vc BVID` | Fetch video comments (`-p/--page`, `--pic` to download comment images) |
+| `bilic vc BVID` | Fetch video comments (`-p/--page`, `--root RPID` for sub-replies, `--pic` to download images, `--json`) |
+| `bilic comment [add\|like\|del]` | Post, reply to, like, or delete video comments (`--root`, `--parent`, `--undo`, `--json`) |
 | `bilic like BVID` | Like or `--undo` unlike a video (supports `--json`) |
 | `bilic coin BVID` | Give 1 or 2 coins (`-n/--num`, `--like`, `--json`) |
 | `bilic triple BVID` | Like + coin + favourite in one shot (`--json`) |
