@@ -76,3 +76,52 @@ RSpec.describe Bilibili::TaskStore do
     expect(store.all).to eq([])
   end
 end
+
+RSpec.describe Bilibili::DownloadTaskRunner do
+  around do |example|
+    Dir.mktmpdir do |dir|
+      @tmp_dir = dir
+      example.run
+    end
+  end
+
+  it 'downloads audio-only segment and saves .m4a when ffmpeg is absent' do
+    store = Bilibili::TaskStore.new(File.join(@tmp_dir, 'tasks.json'))
+    task_dir = File.join(@tmp_dir, 'BV1pod')
+    task = Bilibili::DownloadTask.new(
+      id: 't-pod', bvid: 'BV1pod', title: 'Pod', qn: '720', dir: task_dir, audio_only: true,
+      segments: [{ name: 'ep1.audio.m4s', url: 'https://cdn/a.m4s', prefix: 'ep1', kind: 'audio' }]
+    )
+    video = instance_double('Video', cookie_string: 'SESSDATA=x')
+    allow(video).to receive(:download) do |_url, _ua, _ref, _ck, dir, filename|
+      File.write(File.join(dir, filename), 'fake-audio-bytes')
+    end
+
+    runner = described_class.new(task, store, video, workers: 1)
+    allow(runner).to receive(:path_lookup).with('ffmpeg').and_return(nil)
+
+    result = runner.run
+    expect(result).to be_done
+    expect(File.exist?(File.join(task_dir, 'ep1.m4a'))).to be(true)
+  end
+
+  it 'stops before downloading when task is marked canceling' do
+    store = Bilibili::TaskStore.new(File.join(@tmp_dir, 'tasks.json'))
+    task = Bilibili::DownloadTask.new(
+      id: 't-cancel', bvid: 'BV1c', title: 'Cancel', qn: '720', dir: @tmp_dir,
+      segments: [{ name: 'p1.flv', url: 'https://cdn/1.flv', prefix: 'p1', kind: 'flv' }]
+    )
+    store.save(task)
+    video = instance_double('Video', cookie_string: '')
+    allow(video).to receive(:download)
+
+    runner = described_class.new(task, store, video, workers: 1)
+    allow(store).to receive(:find).with('t-cancel').and_return(
+      Bilibili::DownloadTask.new(id: 't-cancel', status: 'canceling', segments: task.segments)
+    )
+
+    result = runner.run
+    expect(result.status).to eq('canceled')
+    expect(video).not_to have_received(:download)
+  end
+end

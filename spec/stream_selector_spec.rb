@@ -39,10 +39,23 @@ RSpec.describe Bilibili::StreamSelector do
     expect(resolved[:audio][:bandwidth]).to eq(192_000)
   end
 
-  it 'falls back to next lower quality and avoids unstable PCDN host when backup exists' do
+  it 'falls back to next lower quality and avoids unstable PCDN/Akamai hosts when backup exists' do
     resolved = described_class.resolve(dash_payload, 74, codec: 'avc')
     expect(resolved[:quality]).to eq(64)
     expect(resolved[:video][:url]).to eq('https://upos-sz-mirrorhw.bilivideo.com/720_backup.m4s')
+
+    akam_payload = {
+      dash: {
+        video: [{
+          id: 64, codecid: 7,
+          base_url: 'https://upos-hz-mirrorakam.akamaized.net/v.m4s',
+          backup_url: ['https://upos-sz-mirrorcosov.bilivideo.com/v.m4s']
+        }],
+        audio: []
+      }
+    }
+    expect(described_class.resolve(akam_payload, 64)[:video][:url])
+      .to eq('https://upos-sz-mirrorcosov.bilivideo.com/v.m4s')
   end
 
   it 'falls back to durl when dash is absent' do
