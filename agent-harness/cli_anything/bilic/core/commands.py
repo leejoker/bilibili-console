@@ -152,6 +152,7 @@ def down(
     rename=None,
     danmaku=False,
     subtitle=False,
+    audio_only=False,
     list_downloads=False,
     dry_run=False,
 ):
@@ -173,6 +174,8 @@ def down(
         args.append("--danmaku")
     if subtitle:
         args.append("--subtitle")
+    if audio_only:
+        args.append("--audio-only")
     if list_downloads:
         args.append("--list")
     return _execute(
@@ -261,6 +264,8 @@ def play(
     fmt=None,
     danmaku=False,
     subtitle=False,
+    audio_only=False,
+    report=False,
     no_launch=False,
     dry_run=False,
 ):
@@ -278,6 +283,10 @@ def play(
         args.append("--danmaku")
     if subtitle:
         args.append("--subtitle")
+    if audio_only:
+        args.append("--audio-only")
+    if report:
+        args.append("--report")
     if no_launch:
         args.append("--no-launch")
     return _execute(
@@ -317,14 +326,20 @@ def tasks(task_id=None, retry=False, cancel=False, remove=False, yes=False, work
     )
 
 
-def history(page=None, count=None, dry_run=False):
-    """Fetch watch history records."""
+def history(page=None, count=None, report=None, progress=None, cid=None, dry_run=False):
+    """Fetch watch history records or report playback progress."""
     args = ["history", "--json"]
     if page is not None:
         args += ["--page", str(page)]
     if count is not None:
         args += ["--count", str(count)]
-    return _execute("history", args, parser=_parse_json_output, timeout=120, dry_run=dry_run)
+    if report:
+        args += ["--report", str(report)]
+    if progress is not None:
+        args += ["--progress", str(progress)]
+    if cid is not None:
+        args += ["--cid", str(cid)]
+    return _execute("history", args, parser=_parse_json_output, timeout=120, mutating=bool(report), dry_run=dry_run)
 
 
 def saucenao(target, db=None, dry_run=False):

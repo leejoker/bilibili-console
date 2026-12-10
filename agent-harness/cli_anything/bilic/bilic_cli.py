@@ -410,10 +410,11 @@ def search_command(ctx, keyword, page, sort, bv, av, pic, local_json):
 @click.option("--rename", default=None, help="Rename the downloaded file.")
 @click.option("--danmaku", is_flag=True, default=False, help="Download danmaku as .ass.")
 @click.option("--subtitle", is_flag=True, default=False, help="Download official CC subtitle as .srt.")
+@click.option("--audio-only", "audio_only", is_flag=True, default=False, help="Download audio track only (.m4a).")
 @click.option("--list", "list_downloads", is_flag=True, default=False, help="List downloaded videos.")
 @click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
 @click.pass_context
-def down_command(ctx, video_id, start, end, page, qn, fmt, rename, danmaku, subtitle, list_downloads, local_json):
+def down_command(ctx, video_id, start, end, page, qn, fmt, rename, danmaku, subtitle, audio_only, list_downloads, local_json):
     """Download a video by BV/av id (mutating; use --dry-run to inspect)."""
     effective_qn = session_mod.resolve_qn(qn, _session(ctx))
     _invoke(
@@ -429,6 +430,7 @@ def down_command(ctx, video_id, start, end, page, qn, fmt, rename, danmaku, subt
             rename=rename,
             danmaku=danmaku,
             subtitle=subtitle,
+            audio_only=audio_only,
             list_downloads=list_downloads,
             dry_run=_use_dry_run(ctx),
         ),
@@ -515,10 +517,12 @@ def manga_command(ctx, info, local_json):
 @click.option("--format", "fmt", default=None, help="Stream format: dash|flv.")
 @click.option("--danmaku", is_flag=True, default=False, help="Load danmaku .ass subtitle in player.")
 @click.option("--subtitle", is_flag=True, default=False, help="Load official CC .srt subtitle in player.")
+@click.option("--audio-only", "audio_only", is_flag=True, default=False, help="Play audio stream only.")
+@click.option("--report", is_flag=True, default=False, help="Report playback progress on exit.")
 @click.option("--no-launch", "no_launch", is_flag=True, default=False, help="Print stream URL(s) without launching player.")
 @click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
 @click.pass_context
-def play_command(ctx, video_id, page, qn, player, fmt, danmaku, subtitle, no_launch, local_json):
+def play_command(ctx, video_id, page, qn, player, fmt, danmaku, subtitle, audio_only, report, no_launch, local_json):
     """Resolve playable stream URL(s) or launch local player."""
     effective_qn = session_mod.resolve_qn(qn, _session(ctx))
     _invoke(
@@ -532,6 +536,8 @@ def play_command(ctx, video_id, page, qn, player, fmt, danmaku, subtitle, no_lau
             fmt=fmt,
             danmaku=danmaku,
             subtitle=subtitle,
+            audio_only=audio_only,
+            report=report,
             no_launch=no_launch,
             dry_run=_use_dry_run(ctx),
         ),
@@ -570,11 +576,19 @@ def tasks_command(ctx, task_id, retry, cancel, remove, yes, workers, local_json)
 @cli.command("history")
 @click.option("--page", type=int, default=None, help="Page number (default 1).")
 @click.option("--count", type=int, default=None, help="Items per page (default 20).")
+@click.option("--report", default=None, help="Video ID to report playback progress (mutating).")
+@click.option("--progress", type=int, default=None, help="Playback progress in seconds.")
+@click.option("--cid", default=None, help="Video cid (required with av id).")
 @click.option("--json", "local_json", is_flag=True, default=False, help="Output as JSON.")
 @click.pass_context
-def history_command(ctx, page, count, local_json):
-    """Show watch history records."""
-    _invoke(ctx, "history", lambda: cmd.history(page=page, count=count, dry_run=_use_dry_run(ctx)), local_json)
+def history_command(ctx, page, count, report, progress, cid, local_json):
+    """Show watch history records or report playback progress."""
+    _invoke(
+        ctx,
+        "history",
+        lambda: cmd.history(page=page, count=count, report=report, progress=progress, cid=cid, dry_run=_use_dry_run(ctx)),
+        local_json,
+    )
 
 
 @cli.command("saucenao")

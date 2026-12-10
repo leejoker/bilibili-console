@@ -723,3 +723,26 @@ class TestNewP2Commands:
             res = self._runner().invoke(bilic_cli.cli, argv)
             assert res.exit_code == 0
             assert json.loads(res.output)["dry_run"] is True
+
+    def test_audio_only_and_history_report(self, monkeypatch, state_dir):
+        seen = _fake_run(monkeypatch, stdout=json.dumps({"found": True, "url": "https://cdn/a.m4s", "audio_only": True}))
+        res_play = self._runner().invoke(
+            bilic_cli.cli,
+            ["--dry-run", "--json", "play", "BV1xx", "--audio-only", "--report", "--no-launch"],
+        )
+        assert res_play.exit_code == 0
+        assert "--audio-only" in seen[0]["argv"]
+        assert "--report" in seen[0]["argv"]
+
+        monkeypatch.setattr(
+            bilic_backend.subprocess,
+            "run",
+            lambda *a, **kw: pytest.fail("mutating commands must not execute under --dry-run"),
+        )
+        for argv in (
+            ["--dry-run", "--json", "down", "BV1xx", "--audio-only"],
+            ["--dry-run", "--json", "history", "--report", "BV1xx", "--progress", "42"],
+        ):
+            res = self._runner().invoke(bilic_cli.cli, argv)
+            assert res.exit_code == 0
+            assert json.loads(res.output)["dry_run"] is True
