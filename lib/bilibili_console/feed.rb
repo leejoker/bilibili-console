@@ -49,8 +49,28 @@ module Bilibili
     def list(options = {})
       type = (options[:type] || 'video').to_s
       type = 'video' unless TYPES.include?(type)
-      params = { type: type, page: (options[:page] || 1).to_i }
-      params[:offset] = options[:offset].to_s unless options[:offset].to_s.empty?
+      page = [(options[:page] || 1).to_i, 1].max
+      offset = options[:offset].to_s
+
+      # When caller already passes an offset (e.g. TUI or explicit --offset), fetch that single page directly.
+      return fetch_page(type, page, offset) unless offset.empty? && page > 1
+
+      # Bilibili dynamic feed is cursor-based: walk offsets from page 1 to target page.
+      res = { items: [], offset: '', has_more: false }
+      current_offset = ''
+      1.upto(page) do |current_page|
+        res = fetch_page(type, current_page, current_offset)
+        current_offset = res[:offset].to_s
+        return { items: [], offset: '', has_more: false } if current_page < page && (!res[:has_more] || current_offset.empty?)
+      end
+      res
+    end
+
+    private
+
+    def fetch_page(type, page, offset)
+      params = { type: type, page: page }
+      params[:offset] = offset unless offset.empty?
       data = get_jsona_wbi(Api::Feed::ALL, params)
       return { items: [], offset: '', has_more: false } unless data.is_a?(Hash)
 

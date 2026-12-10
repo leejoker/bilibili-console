@@ -108,6 +108,40 @@ RSpec.describe Bilibili::Feed do
     expect(res[:items].first.bvid).to eq('BV1zz')
     expect(res[:has_more]).to be(true)
   end
+
+  it 'walks offsets automatically when page > 1 without an explicit offset' do
+    allow(feed).to receive(:get_jsona_wbi).with(
+      Bilibili::Api::Feed::ALL, { type: 'video', page: 1 }
+    ).and_return({
+                   items: [{ id_str: '1', type: 'DYNAMIC_TYPE_AV',
+                             modules: { module_author: { name: 'UP1', mid: 1, pub_time: '1m' },
+                                        module_dynamic: { major: { archive: { bvid: 'BV1p1', title: 'P1', desc: '' } } } } }],
+                   offset: 'cursor_2',
+                   has_more: true
+                 })
+    allow(feed).to receive(:get_jsona_wbi).with(
+      Bilibili::Api::Feed::ALL, { type: 'video', page: 2, offset: 'cursor_2' }
+    ).and_return({
+                   items: [{ id_str: '2', type: 'DYNAMIC_TYPE_AV',
+                             modules: { module_author: { name: 'UP2', mid: 2, pub_time: '2m' },
+                                        module_dynamic: { major: { archive: { bvid: 'BV1p2', title: 'P2', desc: '' } } } } }],
+                   offset: 'cursor_3',
+                   has_more: true
+                 })
+
+    res = feed.list(type: 'video', page: 2)
+    expect(res[:items].first.bvid).to eq('BV1p2')
+    expect(res[:offset]).to eq('cursor_3')
+  end
+
+  it 'returns empty items when requested page exceeds available pages' do
+    allow(feed).to receive(:get_jsona_wbi).with(
+      Bilibili::Api::Feed::ALL, { type: 'video', page: 1 }
+    ).and_return({ items: [], offset: '', has_more: false })
+
+    res = feed.list(type: 'video', page: 3)
+    expect(res).to eq({ items: [], offset: '', has_more: false })
+  end
 end
 
 RSpec.describe Bilibili::Bangumi do

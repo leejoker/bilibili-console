@@ -70,11 +70,11 @@ module Bilibili
 
     # list user fav folder videos by page
     def list_fav_video(options)
-      options[:page_num] = 1 if options[:page_num].nil?
-      options[:page_size] = 10 if options[:page_size].nil?
+      page_num = [(options[:page_num] || 1).to_i, 1].max
+      page_size = [(options[:page_size] || 10).to_i, 1].max
       type = options[:all] ? 1 : 0
-      options[:search] = "&keyword=#{CGI.escape(options[:search])}&order=mtime&type=#{type}&tid=0&jsonp=jsonp" unless options[:search].nil?
-      url = "#{Api::Fav::FAV_VIDEO_LIST}?media_id=#{options[:fav]}&pn=#{options[:page_num]}&ps=#{options[:page_size]}#{options[:search]}&platform=web"
+      search_query = options[:search].nil? ? '' : "&keyword=#{CGI.escape(options[:search].to_s)}&order=mtime&type=#{type}&tid=0&jsonp=jsonp"
+      url = "#{Api::Fav::FAV_VIDEO_LIST}?media_id=#{options[:fav]}&pn=#{page_num}&ps=#{page_size}#{search_query}&platform=web"
       data = get_jsona(url)
       Bilibili::FavResourceList.new(data)
     end
