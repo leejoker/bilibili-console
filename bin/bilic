@@ -158,6 +158,7 @@ class BiliConsole < Thor
   option :workers, aliases: :w, desc: '并发下载数（默认 1）', default: '1'
   option :danmaku, desc: '同时下载弹幕并转为 .ass 字幕', type: :boolean
   option :subtitle, desc: '同时下载官方 CC 字幕为 .srt（若有）', type: :boolean
+  option :audio_only, desc: '仅下载音频轨并保存为 .m4a', type: :boolean
 
   def download_video(id = nil)
     return list_downloaded if options[:list]
@@ -171,12 +172,23 @@ class BiliConsole < Thor
     print_task_summary(BILI_CONSOLE.download_video(id, options_dup))
   end
 
-  desc 'history', '查看观看历史'
+  desc 'history', '查看观看历史（或 --report BVID 上报播放进度）'
   option :page, aliases: :p, desc: '页码（默认 1）', default: '1'
   option :count, aliases: :c, desc: '每页条数（默认 20）', default: '20'
+  option :report, desc: '上报播放进度的视频 ID（BV / av）'
+  option :progress, type: :numeric, desc: '上报的播放秒数（默认 0）', default: 0
+  option :cid, desc: '视频 cid（使用 av 号上报时必传）'
   option :json, desc: '以 JSON 输出', type: :boolean
 
   def history
+    if options[:report]
+      BILI_CONSOLE.report_history(options[:report], progress: options[:progress], cid: options[:cid])
+      return emit_action_result(
+        { ok: true, action: 'report', id: options[:report], progress: options[:progress].to_i },
+        "已上报观看进度: #{options[:report]} -> #{options[:progress].to_i}s"
+      )
+    end
+
     items = BILI_CONSOLE.history(options)
     return puts(JSON.pretty_generate({ items: items.map(&:to_h) })) if options[:json]
 
@@ -204,6 +216,8 @@ class BiliConsole < Thor
   option :format, aliases: :f, desc: '流格式 dash（音视频分离，需 mpv/vlc）/ flv（单文件），默认取配置 stream_format'
   option :danmaku, desc: '加载实时弹幕（需 mpv/vlc）', type: :boolean
   option :subtitle, desc: '加载官方 CC 字幕（若有，需 mpv/vlc）', type: :boolean
+  option :audio_only, desc: '仅播放音频流（不显示视频画面）', type: :boolean
+  option :report, desc: '播放退出时自动上报观看进度（mpv）', type: :boolean
   option :no_launch, desc: '只打印播放地址，不启动播放器', type: :boolean
   option :json, desc: '以 JSON 输出（仅与 --no-launch 一起使用时不启动播放器）', type: :boolean
 
@@ -457,6 +471,8 @@ class BiliConsole < Thor
   option :player, desc: '播放器命令'
   option :danmaku, desc: '加载实时弹幕', type: :boolean
   option :subtitle, desc: '加载官方 CC 字幕', type: :boolean
+  option :audio_only, desc: '仅播放音频流', type: :boolean
+  option :report, desc: '播放退出时自动上报观看进度（mpv）', type: :boolean
   option :no_launch, desc: '只打印播放地址，不启动播放器', type: :boolean
   option :json, desc: '以 JSON 输出', type: :boolean
 
@@ -510,6 +526,12 @@ class BiliConsole < Thor
 
     res = BILI_CONSOLE.triple_video(bvid)
     emit_action_result({ ok: true, action: 'triple', bvid: bvid, detail: res }, "已一键三连: #{bvid}")
+  end
+
+  desc 'tui', '启动交互式终端界面（浏览动态 / 稍后再看 / 历史 / 收藏夹 / 搜索 / 任务）'
+
+  def tui
+    BILI_CONSOLE.tui
   end
 
   desc 'checkin', '查看主站每日经验任务完成情况，或上报每日分享'

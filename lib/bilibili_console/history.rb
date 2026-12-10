@@ -7,6 +7,7 @@
 
 require_relative 'base/base'
 require_relative 'api'
+require_relative 'util/bilibili_utils'
 require 'time'
 
 # watch history module
@@ -87,7 +88,37 @@ module Bilibili
       items
     end
 
+    def report(id, progress:, cid: nil)
+      aid, resolved_cid = resolve_aid_and_cid(id, cid)
+      params = {
+        aid: aid,
+        cid: resolved_cid,
+        progress: [progress.to_i, 0].max,
+        csrf: csrf_token
+      }
+      post_form_jsona(Api::History::REPORT, {}, params)
+    end
+
     private
+
+    def resolve_aid_and_cid(id, cid)
+      raw = id.to_s.strip
+      raise ArgumentError, '缺少视频 ID（BV / av / aid）' if raw.empty?
+
+      if raw.start_with?('BV')
+        info = get_jsona("#{Api::Video::VIDEO_INFO}?bvid=#{raw}")
+        aid = info.is_a?(Hash) ? info[:aid] : nil
+        resolved_cid = cid || (info.is_a?(Hash) ? info[:cid] : nil)
+        raise BiliHttp::ApiError, "无法解析视频 #{raw} 的 aid/cid" if aid.nil? || resolved_cid.nil?
+
+        return [aid.to_s, resolved_cid.to_s]
+      end
+
+      aid = raw.start_with?('av') ? BilibiliUtils.get_av_code(raw) : raw
+      raise ArgumentError, '使用 av/aid 上报进度时请提供 cid' if cid.to_s.empty?
+
+      [aid.to_s, cid.to_s]
+    end
 
     def fetch(cursor, count)
       query = "ps=#{count}"

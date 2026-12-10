@@ -65,7 +65,7 @@ module Bilibili
       url = "#{Api::Bangumi::PLAY_URL}?ep_id=#{ep[:ep_id]}&cid=#{ep[:cid]}&qn=#{qn_id}&fnval=#{fnval}&fnver=0&fourk=1"
       data = get_jsona(url)
       streams = StreamSelector.resolve(data, qn_id, codec: @opt[:video_codec])
-      build_play_result(season, ep, streams)
+      build_play_result(season, ep, streams, audio_only: !!options[:audio_only])
     end
 
     private
@@ -80,7 +80,7 @@ module Bilibili
       end
     end
 
-    def build_play_result(season, ep, streams)
+    def build_play_result(season, ep, streams, audio_only: false)
       part = ep[:long_title].empty? ? "第#{ep[:title]}话" : "#{ep[:title]} #{ep[:long_title]}"
       base = {
         title: season[:title],
@@ -90,9 +90,12 @@ module Bilibili
         bvid: ep[:bvid],
         format: streams[:format],
         quality: streams[:quality],
-        quality_label: StreamSelector.quality_label(streams[:quality])
+        quality_label: StreamSelector.quality_label(streams[:quality]),
+        audio_only: audio_only
       }
       if streams[:format] == 'dash'
+        return base.merge(url: streams[:audio][:url].to_s, audio_url: nil, codec: streams[:audio][:codecs].to_s) if audio_only && streams[:audio]
+
         base.merge(url: streams[:video][:url].to_s, audio_url: streams[:audio]&.dig(:url),
                    codec: StreamSelector.codec_name(streams[:video][:codecid]),
                    width: streams[:video][:width], height: streams[:video][:height])

@@ -139,13 +139,19 @@ module Bilibili
       base = { title: get_video_info(id)&.title.to_s, part: info.part.to_s, cid: info.cid, format: streams[:format],
                quality: streams[:quality], quality_label: StreamSelector.quality_label(streams[:quality]) }
       if streams[:format] == 'dash'
+        if options[:audio_only] && streams[:audio]
+          return base.merge(url: streams[:audio][:url].to_s, audio_url: nil, audio_only: true,
+                            codec: streams[:audio][:codecs].to_s)
+        end
+
         base.merge(url: streams[:video][:url].to_s, audio_url: streams[:audio]&.dig(:url),
                    codec: StreamSelector.codec_name(streams[:video][:codecid]),
-                   width: streams[:video][:width], height: streams[:video][:height])
+                   width: streams[:video][:width], height: streams[:video][:height],
+                   audio_only: !!options[:audio_only])
       else
         return nil if streams[:segments].empty?
 
-        base.merge(url: streams[:segments].first[:url].to_s, audio_url: nil)
+        base.merge(url: streams[:segments].first[:url].to_s, audio_url: nil, audio_only: !!options[:audio_only])
       end
     end
 
@@ -215,14 +221,19 @@ module Bilibili
       format = stream_format(options[:format])
       dir = "#{File.expand_path(@opt[:download_dir].to_s, __dir__)}/#{id}-#{safe_name(info.title)}/"
       resolved_format = nil
+      audio_only = !!options[:audio_only]
       segments = pages.flat_map do |page|
         streams = get_play_streams(id, page.cid, qn, format: format)
         resolved_format ||= streams[:format]
         base = output_base(page, options[:rename], pages.size)
-        streams[:format] == 'dash' ? dash_segments(page, base, streams) : flv_segments(page, base, streams)
+        if streams[:format] == 'dash'
+          dash_segments(page, base, streams, audio_only: audio_only)
+        else
+          flv_segments(page, base, streams)
+        end
       end
       task = DownloadTask.new(id: "#{id}-#{Time.now.strftime('%Y%m%d%H%M%S')}", bvid: id, format: resolved_format,
-                              title: info.title.to_s, qn: qn, dir: dir, segments: segments)
+                              audio_only: audio_only, title: info.title.to_s, qn: qn, dir: dir, segments: segments)
       store.save(task)
       task
     end
@@ -233,8 +244,9 @@ module Bilibili
       page_count > 1 ? "#{safe_name(rename)}_P#{page.page}" : safe_name(rename)
     end
 
-    def dash_segments(page, base, streams)
-      tracks = [['video', streams[:video]], ['audio', streams[:audio]]].select { |_, stream| stream }
+    def dash_segments(page, base, streams, audio_only: false)
+      tracks = audio_only && streams[:audio] ? [['audio', streams[:audio]]] : [['video', streams[:video]], ['audio', streams[:audio]]]
+      tracks = tracks.select { |_, stream| stream }
       tracks.map do |kind, stream|
         { name: "#{base}.#{kind}.m4s", url: stream[:url].to_s, prefix: base, kind: kind, cid: page.cid,
           page: page.page, order: "#{page.page}#{kind == 'video' ? '01' : '02'}", status: 'pending', attempts: 0 }

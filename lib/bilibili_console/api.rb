@@ -67,6 +67,7 @@ module Bilibili
 
     module History
       CURSOR = "#{API_HOST}/x/web-interface/history/cursor"
+      REPORT = "#{API_HOST}/x/v2/history/report"
     end
 
     module Comment

@@ -6,9 +6,11 @@
 # https://opensource.org/licenses/MIT
 
 require 'cgi/escape'
+require 'json'
 require 'net/http'
 require 'socket'
 require 'socksify/http'
+require 'tmpdir'
 require 'uri'
 
 # local media player launcher
@@ -181,7 +183,7 @@ module Bilibili
       nil
     end
 
-    def play(url, title: nil, audio_url: nil, sub_files: [])
+    def play(url, title: nil, audio_url: nil, sub_files: [], audio_only: false, on_progress: nil)
       player = command
       if player.nil?
         raise '未找到本地播放器：请安装 mpv/vlc/ffplay，或在 ~/.bc/bilic.conf 里配置 "player"，' \
@@ -192,7 +194,12 @@ module Bilibili
 
       return play_via_relay(player, url, title) if browser_launcher?(player)
 
-      ok = system(player_env, *launch_args(player, url, audio_url, sub_files))
+      args = launch_args(player, url, audio_url, sub_files, audio_only: audio_only)
+      ok = if on_progress && mpv_player?(player)
+             play_with_mpv_progress(args, on_progress)
+           else
+             system(player_env, *args)
+           end
       raise "播放器启动失败：#{player}（退出码: #{$?&.exitstatus || 'unknown'}）" unless ok
     end
 
@@ -231,23 +238,69 @@ module Bilibili
       relay.wait
     end
 
+    def mpv_player?(player)
+      File.basename(player.to_s).downcase.start_with?('mpv')
+    end
+
+    def play_with_mpv_progress(args, on_progress)
+      sock_path = File.join(Dir.tmpdir, "bilic-mpv-#{Process.pid}-#{Time.now.to_i}.sock")
+      last_pos = nil
+      done = false
+      poller = Thread.new do
+        until done
+          pos = query_mpv_time_pos(sock_path)
+          last_pos = pos if pos
+          sleep(pos ? 2 : 0.5)
+        end
+      end
+      ok = system(player_env, *args, "--input-ipc-server=#{sock_path}")
+      done = true
+      poller.wakeup if poller.alive?
+      poller.join(1)
+      on_progress.call(last_pos.to_i) if last_pos && on_progress
+      ok
+    ensure
+      File.delete(sock_path) if sock_path && File.exist?(sock_path)
+    end
+
+    def query_mpv_time_pos(sock_path)
+      return nil unless File.socket?(sock_path)
+
+      UNIXSocket.open(sock_path) do |sock|
+        sock.write("{\"command\":[\"get_property\",\"time-pos\"]}\n")
+        return nil unless sock.wait_readable(1)
+
+        line = sock.gets
+        return nil if line.nil?
+
+        res = JSON.parse(line)
+        res['error'] == 'success' && res['data'].is_a?(Numeric) ? res['data'].to_f : nil
+      end
+    rescue StandardError
+      nil
+    end
+
     # mpv / vlc / ffplay 支持自定义请求头，其它播放器只能裸地址
-    def launch_args(player, url, audio_url = nil, sub_files = [])
+    def launch_args(player, url, audio_url = nil, sub_files = [], audio_only: false)
       name = File.basename(player.to_s).downcase
       audio = audio_url.to_s
       subs = Array(sub_files).map(&:to_s).reject(&:empty?)
       if name.start_with?('mpv')
         args = [player, url, "--user-agent=#{USER_AGENT}", "--http-header-fields=Referer: #{REFERER}"]
+        args << '--no-video' if audio_only
         args << "--audio-file=#{audio}" unless audio.empty?
-        subs.each { |sub| args << "--sub-file=#{sub}" }
+        subs.each { |sub| args << "--sub-file=#{sub}" } unless audio_only
         args
       elsif name.start_with?('vlc')
         args = [player, url, "--http-referrer=#{REFERER}", "--http-user-agent=#{USER_AGENT}"]
+        args << '--no-video' if audio_only
         args << "--input-slave=#{audio}" unless audio.empty?
-        subs.each { |sub| args << "--sub-file=#{sub}" }
+        subs.each { |sub| args << "--sub-file=#{sub}" } unless audio_only
         args
       elsif name.start_with?('ffplay')
-        [player, '-headers', "Referer: #{REFERER}\r\nUser-Agent: #{USER_AGENT}\r\n", url]
+        args = [player, '-headers', "Referer: #{REFERER}\r\nUser-Agent: #{USER_AGENT}\r\n"]
+        args << '-vn' if audio_only
+        args << url
       else
         [player, url]
       end
