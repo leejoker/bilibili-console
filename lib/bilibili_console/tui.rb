@@ -152,6 +152,13 @@ module Bilibili
         PAGINATED_TABS.include?(current_tab)
       end
 
+      def default_fav_id
+        return @default_fav_id if defined?(@default_fav_id) && @default_fav_id
+
+        first_fav = Array(@console.user_fav_list&.list).first
+        @default_fav_id = first_fav&.id
+      end
+
       def reset_pagination
         @cursor = 0
         @page = 1
@@ -197,7 +204,10 @@ module Bilibili
             { bvid: item.bvid, title: item.title, sub: "#{item.author_name} · #{item.progress_percent}%" }
           end
         when :fav
-          medias = Array(@console.list_fav_video({ page_size: 20, page_num: @page })&.medias)
+          fav_id = default_fav_id
+          return [] if fav_id.nil?
+
+          medias = Array(@console.list_fav_video({ fav: fav_id, page_size: 20, page_num: @page })&.medias)
           @has_more = medias.size >= 20
           medias.map do |media|
             { bvid: media.bv_id, title: media.title, sub: media.intro.to_s }

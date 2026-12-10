@@ -134,6 +134,22 @@ RSpec.describe 'P3 features' do
       expect(app.selected_item[:bvid]).to eq('BV1p1')
     end
 
+    it 'loads default favorite folder media_id in fav tab' do
+      fav_folder = Struct.new(:id).new(12_345_678)
+      fav_list = Struct.new(:list).new([fav_folder])
+      media = Struct.new(:bv_id, :title, :intro).new('BV1fav', '收藏视频', '简介')
+      fav_res = Struct.new(:medias).new([media])
+      fav_console = instance_double('BilibiliConsole', user_fav_list: fav_list)
+      allow(fav_console).to receive(:list_fav_video)
+        .with({ fav: 12_345_678, page_size: 20, page_num: 1 })
+        .and_return(fav_res)
+
+      app = described_class.new(fav_console)
+      app.switch_tab(3)
+      expect(app.current_tab).to eq(:fav)
+      expect(app.selected_item[:bvid]).to eq('BV1fav')
+    end
+
     it 'truncates wide CJK titles without breaking ANSI reset codes' do
       long_title = '中' * 60
       narrow_console = instance_double(

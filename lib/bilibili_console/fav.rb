@@ -40,7 +40,9 @@ module Bilibili
     attr_reader :info, :medias
 
     def info=(json)
-      @info = Bilibili::FavInfo.new(json[:info])
+      return unless json.is_a?(Hash)
+
+      @info = Bilibili::FavInfo.new(json[:info] || json)
     end
 
     def medias=(medias)
@@ -76,7 +78,7 @@ module Bilibili
       search_query = options[:search].nil? ? '' : "&keyword=#{CGI.escape(options[:search].to_s)}&order=mtime&type=#{type}&tid=0&jsonp=jsonp"
       url = "#{Api::Fav::FAV_VIDEO_LIST}?media_id=#{options[:fav]}&pn=#{page_num}&ps=#{page_size}#{search_query}&platform=web"
       data = get_jsona(url)
-      Bilibili::FavResourceList.new(data)
+      Bilibili::FavResourceList.new(data.is_a?(Hash) ? data : {})
     end
   end
 end
