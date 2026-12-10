@@ -16,7 +16,7 @@ module Bilibili
     OPEN_STATUSES = %w[pending running paused failed canceling].freeze
     DASH_KINDS = %w[video audio].freeze
 
-    attr_reader :id, :bvid, :title, :qn, :dir, :format, :segments, :created_at
+    attr_reader :id, :bvid, :title, :qn, :dir, :format, :audio_only, :segments, :created_at
     attr_accessor :status, :error, :updated_at
 
     def initialize(attrs = {})
@@ -27,6 +27,7 @@ module Bilibili
       @dir = attrs[:dir].to_s
       # '' for tasks persisted before DASH support (all flv)
       @format = attrs[:format].to_s
+      @audio_only = !!attrs[:audio_only]
       @status = (attrs[:status].to_s.empty? ? 'pending' : attrs[:status].to_s)
       @error = attrs[:error].to_s
       @created_at = attrs[:created_at] || Time.now.to_i
@@ -84,15 +85,21 @@ module Bilibili
 
     def to_h
       {
-        id: @id, bvid: @bvid, title: @title, qn: @qn, dir: @dir, format: @format, status: @status,
-        error: @error, created_at: @created_at, updated_at: @updated_at, segments: @segments
+        id: @id, bvid: @bvid, title: @title, qn: @qn, dir: @dir, format: @format, audio_only: @audio_only,
+        status: @status, error: @error, created_at: @created_at, updated_at: @updated_at, segments: @segments
       }
     end
 
     # merged output files (one per prefix group)
     def outputs
       @segments.group_by { |segment| segment[:prefix] }.map do |prefix, segments|
-        ext = segments.any? { |segment| DASH_KINDS.include?(segment[:kind]) } ? 'mp4' : 'flv'
+        ext = if @audio_only || (segments.any? { |s| s[:kind] == 'audio' } && segments.none? { |s| s[:kind] == 'video' })
+                'm4a'
+              elsif segments.any? { |segment| DASH_KINDS.include?(segment[:kind]) }
+                'mp4'
+              else
+                'flv'
+              end
         File.join(@dir, "#{prefix}.#{ext}")
       end
     end
@@ -308,8 +315,10 @@ module Bilibili
       raise
     end
 
-    # DASH: one video track + (usually) one audio track -> <prefix>.mp4
+    # DASH: one video track + (usually) one audio track -> <prefix>.mp4 (or <prefix>.m4a when audio-only)
     def mux_dash_group(prefix, segments)
+      return mux_audio_only_group(prefix, segments) if @task.audio_only || segments.none? { |segment| segment[:kind] == 'video' }
+
       dest = File.join(@task.dir, "#{prefix}.mp4")
       return if File.exist?(dest) && File.size(dest).positive?
 
@@ -328,6 +337,23 @@ module Bilibili
 
       [video, audio].each { |file| FileUtils.rm_f(file) }
       puts "已合并 #{dest}"
+    end
+
+    def mux_audio_only_group(prefix, segments)
+      dest = File.join(@task.dir, "#{prefix}.m4a")
+      return if File.exist?(dest) && File.size(dest).positive?
+
+      audio = segments.find { |segment| segment[:kind] == 'audio' }&.dig(:file_path).to_s
+      raise "缺少音频轨文件：#{prefix}" unless File.exist?(audio)
+
+      ffmpeg = path_lookup('ffmpeg')
+      if ffmpeg && system(ffmpeg, '-y', '-loglevel', 'error', '-i', audio, '-vn', '-c:a', 'copy', dest) &&
+         File.exist?(dest) && File.size(dest).positive?
+        FileUtils.rm_f(audio)
+      else
+        FileUtils.mv(audio, dest, force: true)
+      end
+      puts "已保存音频 #{dest}"
     end
 
     def merge_files(files, dest)

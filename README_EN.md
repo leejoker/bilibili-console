@@ -112,14 +112,15 @@ Configuration is stored in `~/.bc/bilic.conf` (JSON) and merged with built-in de
 | `bilic login` | Render login QR code in terminal and poll until confirmed |
 | `bilic user` | Show current user's UID, username, level, coins, and moral score |
 | `bilic search KEYWORD` | Search videos (`--page`, `--bv`, `--av`, `--pic`, `--sort`) |
-| `bilic play ID` | Play video or bangumi (`BV`/`ep`/`ss`, `-p`, `-q`, `-f/--format`, `--danmaku`, `--subtitle`, `--no_launch`, `--json`) |
-| `bilic bangumi ID` | Inspect or play bangumi seasons/episodes (`epXXX`/`ssXXX`, `-i/--info`, `-p`, `-q`, `-f`, `--danmaku`, `--subtitle`, `--json`) |
-| `bilic down BVID` | Task-based resumable download (`-s`, `-e`, `-p`, `-q`, `-f/--format`, `-r/--rename`, `-w/--workers`, `--danmaku`, `--subtitle`, `-l/--list`, `-R/--remove`) |
+| `bilic play ID` | Play video or bangumi (`BV`/`ep`/`ss`, `-p`, `-q`, `-f/--format`, `--danmaku`, `--subtitle`, `--audio-only`, `--report`, `--no_launch`, `--json`) |
+| `bilic bangumi ID` | Inspect or play bangumi seasons/episodes (`epXXX`/`ssXXX`, `-i/--info`, `-p`, `-q`, `-f`, `--danmaku`, `--subtitle`, `--audio-only`, `--report`, `--json`) |
+| `bilic down BVID` | Task-based resumable download (`-s`, `-e`, `-p`, `-q`, `-f/--format`, `-r/--rename`, `-w/--workers`, `--danmaku`, `--subtitle`, `--audio-only`, `-l/--list`, `-R/--remove`) |
 | `bilic tasks [ID]` | Manage download tasks (inspect, `--retry`, `--cancel`, `--remove`, `--json`) |
+| `bilic tui` | Launch interactive terminal UI (feed / watch-later / history / fav / search / tasks) |
 | `bilic feed` | Show dynamic feed of followed uploaders (`-t/--type`, `-p/--page`, `--offset`, `--json`) |
 | `bilic toview [list\|add\|del\|clear]` | Manage watch-later list (`--viewed`, `--json`) |
 | `bilic fav` | List favorite folders or search within them (`-s/--search`, `-m/--fav`, `-a/--all`) |
-| `bilic history` | View watch history (`-p/--page`, `-c/--count`, `--json`) |
+| `bilic history` | View watch history or report playback progress (`-p/--page`, `-c/--count`, `--report BVID --progress SEC`, `--json`) |
 | `bilic vc BVID` | Fetch video comments (`-p/--page`, `--root RPID` for sub-replies, `--pic` to download images, `--json`) |
 | `bilic comment [add\|like\|del]` | Post, reply to, like, or delete video comments (`--root`, `--parent`, `--undo`, `--json`) |
 | `bilic like BVID` | Like or `--undo` unlike a video (supports `--json`) |

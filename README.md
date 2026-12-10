@@ -112,14 +112,15 @@ pip install -e agent-harness
 | `bilic login` | 终端打印二维码并轮询扫码登录，成功后持久化 Cookie |
 | `bilic user` | 查看当前登录用户的 UID、昵称、等级、硬币及节操值 |
 | `bilic search KEYWORD` | 搜索视频（`--page`, `--bv`, `--av`, `--pic`, `--sort`） |
-| `bilic play ID` | 启动本地播放器播放视频/番剧（支持 `BV`/`ep`/`ss`，`-p`, `-q`, `-f/--format`, `--danmaku`, `--subtitle`, `--no_launch`, `--json`） |
-| `bilic bangumi ID` | 查看或播放番剧/剧集（`epXXX`/`ssXXX`，`-i/--info`, `-p`, `-q`, `-f`, `--danmaku`, `--subtitle`, `--json`） |
-| `bilic down BVID` | 任务化断点续传下载（`-s`, `-e`, `-p`, `-q`, `-f/--format`, `-r/--rename`, `-w/--workers`, `--danmaku`, `--subtitle`, `-l/--list`, `-R/--remove`） |
+| `bilic play ID` | 启动本地播放器播放视频/番剧（支持 `BV`/`ep`/`ss`，`-p`, `-q`, `-f/--format`, `--danmaku`, `--subtitle`, `--audio-only`, `--report`, `--no_launch`, `--json`） |
+| `bilic bangumi ID` | 查看或播放番剧/剧集（`epXXX`/`ssXXX`，`-i/--info`, `-p`, `-q`, `-f`, `--danmaku`, `--subtitle`, `--audio-only`, `--report`, `--json`） |
+| `bilic down BVID` | 任务化断点续传下载（`-s`, `-e`, `-p`, `-q`, `-f/--format`, `-r/--rename`, `-w/--workers`, `--danmaku`, `--subtitle`, `--audio-only`, `-l/--list`, `-R/--remove`） |
 | `bilic tasks [ID]` | 管理下载任务（详情查看、`--retry`, `--cancel`, `--remove`, `--json`） |
+| `bilic tui` | 启动交互式终端界面（动态 / 稍后再看 / 历史 / 收藏夹 / 搜索 / 任务，支持直接播放、音频模式与下载） |
 | `bilic feed` | 查看关注 UP 主动态（`-t/--type`, `-p/--page`, `--offset`, `--json`） |
 | `bilic toview [list\|add\|del\|clear]` | 查看或管理稍后再看列表（`--viewed`, `--json`） |
 | `bilic fav` | 查看收藏夹列表，或使用 `-s/--search` 在收藏夹内检索视频 |
-| `bilic history` | 查看观看历史记录（`-p/--page`, `-c/--count`, `--json`） |
+| `bilic history` | 查看观看历史记录或上报播放进度（`-p/--page`, `-c/--count`, `--report BVID --progress SEC`, `--json`） |
 | `bilic vc BVID` | 获取视频评论区内容（`-p/--page`, `--root RPID` 查看楼中楼, `--pic` 下载评论图片, `--json`） |
 | `bilic comment [add\|like\|del]` | 发表、回复、点赞或删除视频评论（`--root`, `--parent`, `--undo`, `--json`） |
 | `bilic like BVID` | 视频点赞（`--undo` 取消点赞，支持 `--json`） |

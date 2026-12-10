@@ -18,6 +18,7 @@ require_relative 'bilibili_console/saucenao'
 require_relative 'bilibili_console/search'
 require_relative 'bilibili_console/subtitle'
 require_relative 'bilibili_console/toview'
+require_relative 'bilibili_console/tui'
 require_relative 'bilibili_console/video'
 require_relative 'bilibili_console/video_comment'
 
@@ -118,6 +119,10 @@ module Bilibili
       Bilibili::History.new.list(options)
     end
 
+    def report_history(id, progress:, cid: nil)
+      Bilibili::History.new.report(id, progress: progress, cid: cid)
+    end
+
     # DASH needs a player that can load a separate audio track (mpv/vlc);
     # other players / browsers get the single-file flv stream instead
     def play(id, options)
@@ -134,11 +139,13 @@ module Bilibili
              end
       return nil if info.nil?
 
-      sub_files = prepare_sub_files(id, info, options)
+      sub_files = options[:audio_only] ? [] : prepare_sub_files(id, info, options)
       info[:sub_files] = sub_files unless sub_files.empty?
       return info if options[:no_launch]
 
-      player.play(info[:url], title: info[:title], audio_url: info[:audio_url], sub_files: sub_files)
+      progress_cb = build_progress_reporter(id, info, options)
+      player.play(info[:url], title: info[:title], audio_url: info[:audio_url], sub_files: sub_files,
+                              audio_only: !!options[:audio_only], on_progress: progress_cb)
       info
     end
 
@@ -186,6 +193,10 @@ module Bilibili
       Bilibili::Interact.new.share(bvid)
     end
 
+    def tui
+      Bilibili::Tui::Runner.new(self).run
+    end
+
     def saucenao(target, options)
       Bilibili::Saucenao.new(config.options[:saucenao_api_key], proxy).search(target, db: options[:db])
     end
@@ -202,6 +213,19 @@ module Bilibili
 
     def config
       @config ||= Bilibili::Config.new
+    end
+
+    def build_progress_reporter(id, info, options)
+      enabled = options[:report] || config.options[:report_progress]
+      return nil unless enabled && info[:cid].to_i.positive?
+
+      target_id = info[:bvid].to_s.empty? ? id : info[:bvid]
+      lambda do |seconds|
+        report_history(target_id, progress: seconds, cid: info[:cid])
+        puts "已上报播放进度: #{seconds}s"
+      rescue StandardError => e
+        $log&.warn("上报播放进度失败: #{e.message}")
+      end
     end
 
     def prepare_sub_files(id, info, options)
