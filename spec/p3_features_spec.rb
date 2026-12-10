@@ -61,6 +61,15 @@ RSpec.describe 'P3 features' do
     it 'raises when reporting with av id without cid' do
       expect { history.report('av170001', progress: 10) }.to raise_error(ArgumentError, /cid/)
     end
+
+    it 'returns empty list when requested history page exceeds available pages' do
+      allow(history).to receive(:get_jsona).and_return(
+        { list: [{ title: 'P1', history: { bvid: 'BV1a' }, duration: 10, progress: 5, view_at: 100 }],
+          cursor: { max: 1, view_at: 100, business: 'archive' } },
+        { list: [], cursor: { max: 0, view_at: 0, business: '' } }
+      )
+      expect(history.list(page: 2, count: 10)).to eq([])
+    end
   end
 
   describe Bilibili::Tui::App do
@@ -92,7 +101,37 @@ RSpec.describe 'P3 features' do
       expect(output).to include('BV1bb')
       expect(output).to include('弹幕:关')
       expect(output).to include('纯音频:开')
-      expect(output).to include('进度上报:开')
+      expect(output).to include('上报:开')
+    end
+
+    it 'paginates feed forward and backward using cursor offsets' do
+      feed_item = Struct.new(:bvid, :title, :author, :pub_time)
+      paged_console = instance_double('BilibiliConsole')
+      allow(paged_console).to receive(:feed).with({ type: 'video', page: 1 }).and_return(
+        { items: [feed_item.new('BV1p1', '第一页', 'UP1', '1分钟前')], offset: 'off_2', has_more: true }
+      )
+      allow(paged_console).to receive(:feed).with({ type: 'video', page: 2, offset: 'off_2' }).and_return(
+        { items: [feed_item.new('BV1p2', '第二页', 'UP2', '1小时前')], offset: '', has_more: false }
+      )
+
+      app = described_class.new(paged_console)
+      app.reload!
+      expect(app.page).to eq(1)
+      expect(app.selected_item[:bvid]).to eq('BV1p1')
+      expect(app.has_more).to be(true)
+
+      app.next_page
+      expect(app.page).to eq(2)
+      expect(app.selected_item[:bvid]).to eq('BV1p2')
+      expect(app.has_more).to be(false)
+
+      app.next_page
+      expect(app.page).to eq(2)
+      expect(app.status_msg).to include('最后一页')
+
+      app.prev_page
+      expect(app.page).to eq(1)
+      expect(app.selected_item[:bvid]).to eq('BV1p1')
     end
 
     it 'truncates wide CJK titles without breaking ANSI reset codes' do

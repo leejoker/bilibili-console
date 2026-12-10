@@ -38,7 +38,7 @@ module Bilibili
   class Search < BilibiliBase
     def search(options)
       params = { search_type: 'video', keyword: options[:keyword].to_s }
-      params[:page] = options[:page] unless options[:page].nil?
+      params[:page] = [options[:page].to_i, 1].max unless options[:page].nil?
       params[:order] = options[:sort] unless options[:sort].nil?
       data = Bilibili::SearchData.new(get_jsona_wbi(Api::Search::WBI_TYPE, params))
       bv_filter(data, options)

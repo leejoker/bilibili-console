@@ -20,7 +20,9 @@ module Bilibili
 
     # Pure state & rendering model for the interactive TUI (decoupled from TTY I/O for testability)
     class App
-      attr_reader :tab_index, :items, :cursor, :danmaku, :audio_only, :report_progress, :search_keyword
+      PAGINATED_TABS = %i[feed history fav search].freeze
+
+      attr_reader :tab_index, :items, :cursor, :page, :has_more, :danmaku, :audio_only, :report_progress, :search_keyword
       attr_accessor :status_msg
 
       def initialize(console)
@@ -28,11 +30,14 @@ module Bilibili
         @tab_index = 0
         @items = []
         @cursor = 0
+        @page = 1
+        @feed_offsets = ['']
+        @has_more = false
         @danmaku = true
         @audio_only = false
         @report_progress = false
         @search_keyword = ''
-        @status_msg = '就绪：↑/↓或j/k移动  Enter播放  a音频  w下载  t稍后再看  /搜索  1-6切Tab  q退出'
+        @status_msg = '就绪：↑/↓移动  ←/→翻页  Enter播放  a音频  w下载  t稍后再看  /搜索  1-6切Tab  q退出'
       end
 
       def current_tab
@@ -61,6 +66,36 @@ module Bilibili
         return if index.negative? || index >= TABS.size
 
         @tab_index = index
+        reset_pagination
+        reload!
+      end
+
+      def next_page
+        unless paginated_tab?
+          @status_msg = "#{TABS[@tab_index][:label]}：当前列表不支持翻页"
+          return
+        end
+        unless @has_more
+          @status_msg = "#{TABS[@tab_index][:label]}：已经是最后一页（第 #{@page} 页）"
+          return
+        end
+
+        @page += 1
+        @cursor = 0
+        reload!
+      end
+
+      def prev_page
+        unless paginated_tab?
+          @status_msg = "#{TABS[@tab_index][:label]}：当前列表不支持翻页"
+          return
+        end
+        if @page <= 1
+          @status_msg = "#{TABS[@tab_index][:label]}：已经是第 1 页"
+          return
+        end
+
+        @page -= 1
         @cursor = 0
         reload!
       end
@@ -85,14 +120,14 @@ module Bilibili
         return if @search_keyword.empty?
 
         @tab_index = TABS.index { |t| t[:key] == :search }
-        @cursor = 0
+        reset_pagination
         reload!
       end
 
       def reload!
         @items = fetch_tab_items(current_tab)
         @cursor = 0 if @cursor >= @items.size
-        @status_msg = "#{TABS[@tab_index][:label]}：共 #{@items.size} 条"
+        @status_msg = build_status_msg
       rescue StandardError => e
         @items = []
         @cursor = 0
@@ -113,10 +148,38 @@ module Bilibili
 
       private
 
+      def paginated_tab?
+        PAGINATED_TABS.include?(current_tab)
+      end
+
+      def reset_pagination
+        @cursor = 0
+        @page = 1
+        @feed_offsets = ['']
+        @has_more = false
+      end
+
+      def build_status_msg
+        base = "#{TABS[@tab_index][:label]}：第 #{@page} 页，共 #{@items.size} 条"
+        return "#{TABS[@tab_index][:label]}：共 #{@items.size} 条" unless paginated_tab?
+
+        hint = @has_more ? '（n/→ 下一页）' : '（已到底）'
+        hint = "（b/← 上一页#{'，n/→ 下一页' if @has_more}）" if @page > 1
+        "#{base} #{hint}"
+      end
+
       def fetch_tab_items(tab)
+        @has_more = false
         case tab
         when :feed
-          Array(@console.feed({ type: 'video', page: 1 })[:items]).filter_map do |item|
+          offset = @feed_offsets[@page - 1].to_s
+          params = { type: 'video', page: @page }
+          params[:offset] = offset unless offset.empty?
+          res = @console.feed(params) || {}
+          next_offset = res[:offset].to_s
+          @has_more = !!res[:has_more] && !next_offset.empty?
+          @feed_offsets[@page] = next_offset if @has_more
+          Array(res[:items]).filter_map do |item|
             next if item.bvid.to_s.empty?
 
             { bvid: item.bvid, title: item.title, sub: "#{item.author} · #{item.pub_time}" }
@@ -126,19 +189,25 @@ module Bilibili
             { bvid: item.bvid, title: item.title, sub: "#{item.owner_name} · #{item.progress}/#{item.duration}s" }
           end
         when :history
-          Array(@console.history({ page: 1, count: 20 })).filter_map do |item|
+          rows = Array(@console.history({ page: @page, count: 20 }))
+          @has_more = rows.size >= 20
+          rows.filter_map do |item|
             next if item.bvid.to_s.empty?
 
             { bvid: item.bvid, title: item.title, sub: "#{item.author_name} · #{item.progress_percent}%" }
           end
         when :fav
-          Array(@console.list_fav_video({ page_size: 20, page_num: 1 })&.medias).map do |media|
+          medias = Array(@console.list_fav_video({ page_size: 20, page_num: @page })&.medias)
+          @has_more = medias.size >= 20
+          medias.map do |media|
             { bvid: media.bv_id, title: media.title, sub: media.intro.to_s }
           end
         when :search
           return [] if @search_keyword.empty?
 
-          Array(@console.search_keyword({ keyword: @search_keyword, page: 1 })&.result).map do |v|
+          results = Array(@console.search_keyword({ keyword: @search_keyword, page: @page })&.result)
+          @has_more = !results.empty?
+          results.map do |v|
             { bvid: v.bvid, title: v.title.to_s.gsub(/<[^>]+>/, ''), sub: "#{v.author} · #{v.page_size}P" }
           end
         when :tasks
@@ -183,7 +252,7 @@ module Bilibili
 
       def render_flags(cols = 100)
         text = " [d]弹幕:#{@danmaku ? '开' : '关'}  [a]纯音频:#{@audio_only ? '开' : '关'}  " \
-               "[R]进度上报:#{@report_progress ? '开' : '关'}  [Enter/p]播放  [w]下载  [t]稍后再看  [q]退出"
+               "[R]上报:#{@report_progress ? '开' : '关'}  [←/→,b/n]翻页  [Enter]播放  [w]下载  [t]稍后再看  [q]退出"
         truncate(text, cols)
       end
 
@@ -254,6 +323,14 @@ module Bilibili
           case io.getc
           when 'A' then :up
           when 'B' then :down
+          when 'C' then :right
+          when 'D' then :left
+          when '5'
+            io.getc if io.wait_readable(0.05)
+            :page_up
+          when '6'
+            io.getc if io.wait_readable(0.05)
+            :page_down
           else :esc
           end
         end
@@ -264,6 +341,8 @@ module Bilibili
         when 'q', :ctrl_c then :quit
         when :up, 'k' then @app.move_up
         when :down, 'j' then @app.move_down
+        when :right, :page_down, 'n' then @app.next_page
+        when :left, :page_up, 'b' then @app.prev_page
         when "\t" then @app.next_tab
         when '1', '2', '3', '4', '5', '6' then @app.switch_tab(key.to_i - 1)
         when 'r' then @app.reload!

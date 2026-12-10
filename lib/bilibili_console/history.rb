@@ -69,17 +69,17 @@ module Bilibili
     DEFAULT_COUNT = 20
 
     def list(options = {})
-      count = (options[:count] || DEFAULT_COUNT).to_i
-      page = (options[:page] || 1).to_i
+      count = [(options[:count] || DEFAULT_COUNT).to_i, 1].max
+      page = [(options[:page] || 1).to_i, 1].max
       cursor = { max: 0, view_at: 0, business: '' }
       items = []
 
       page.times do
         data = fetch(cursor, count)
-        return items if data.nil?
+        return [] if data.nil?
 
         rows = data[:list]
-        return items if rows.nil? || rows.empty?
+        return [] if rows.nil? || rows.empty?
 
         items = rows.map { |row| HistoryItem.new(row) }
         cursor = data[:cursor] || cursor
